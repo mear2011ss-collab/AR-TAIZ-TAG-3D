@@ -1846,7 +1846,7 @@ $("reload").onclick = () => { if (holding) setScope(false); reload(); };
 $("swap").onclick = e => { // left arrow: previous weapon, the rest: next
   const r = $("swap").getBoundingClientRect(), step = e.clientX - r.left < r.width*.2 ? WEAPONS.length-1 : 1;
   let j = S.weapon;
-  do j = (j + step) % WEAPONS.length; while (j !== S.weapon && !pvp && !window.wallet?.owned.includes(j)); // all free against friends
+  do j = (j + step) % WEAPONS.length; while (j !== S.weapon && !pvp && mode !== "training" && !window.wallet?.owned.includes(j)); // all free against friends and in training
   if (j !== S.weapon) swapTo(j);
 };
 addEventListener("contextmenu", e => e.preventDefault());
@@ -2228,5 +2228,43 @@ body.low #gl,body.low #cam{animation:lowShake .28s linear infinite}
 @keyframes infoIn{from{transform:translateX(-24px);opacity:0}}
 </style>
 <style>#cross{display:none!important}#scopeView{background:none!important}</style>
-</body>
+<style>
+#roomCode{background:linear-gradient(160deg,#26313af8,#0b0f13f8)!important;border:2px solid #aeb8c0!important;box-shadow:0 0 0 4px #0b0f13,0 0 22px #ffb02066}
+#roomCode::before,#over h1::before{content:"";display:block;margin:0 auto 4px;background:#ffb020;-webkit-mask:var(--m) center/contain no-repeat}
+#roomCode::before{width:30px;height:24px;--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M8%2011a4%204%200%20110-8%204%204%200%20010%208zm9%201a3%203%200%20110-6%203%203%200%20010%206zM1%2021c0-10%2014-10%2014%200zm15%200c0-3-1-5-2-6%204-2%209%200%209%206z%27/%3E%3C/svg%3E")}
+#over h1::before{width:46px;height:46px;--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202C6%202%203%206%203%2011c0%203%202%205%204%206v5h3v-3h1v3h2v-3h1v3h3v-5c2-1%204-3%204-6%200-5-3-9-9-9zM8%2014a2.5%202.5%200%20110-5%202.5%202.5%200%20010%205zm8%200a2.5%202.5%200%20110-5%202.5%202.5%200%20010%205z%27/%3E%3C/svg%3E")}
+#roomStart,#roomCancel,#over button{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin:4px;padding:10px 24px!important;font-weight:900;border:0!important;border-radius:0!important;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);box-shadow:inset 0 0 0 2px #7d8a94,inset 0 -5px 8px #0006!important}
+#roomStart,#over #again{background:linear-gradient(#fff,#b9c2c9)!important;color:#10151a!important}
+#roomCancel,#over #toMenu{background:linear-gradient(#2b363f,#10151a)!important;color:#f2eee3!important}
+#roomStart::before,#roomCancel::before,#over button::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat}
+#roomStart::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%203l15%209-15%209z%27/%3E%3C/svg%3E")}#roomCancel::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%203l7%207%207-7%202%202-7%207%207%207-2%202-7-7-7%207-2-2%207-7-7-7z%27/%3E%3C/svg%3E")}#again::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%204a8%208%200%20108%208h-3a5%205%200%2011-5-5v4l7-5.5L12%200z%27/%3E%3C/svg%3E")}#toMenu::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203l10%209h-3v9h-5v-6h-4v6H5v-9H2z%27/%3E%3C/svg%3E")}
+#over{gap:4px}#over h1{margin:0}#over p{margin:4px}
+.ldTrack{direction:ltr;overflow:visible!important;height:14px!important;background:#0b0f13cc!important;border:1px solid #aeb8c0!important;border-radius:9px!important;margin-top:44px}
+#fill,#introFill{position:relative;height:100%;border-radius:9px;background:repeating-linear-gradient(115deg,#ffb020 0 10px,#ff7a18 10px 20px)!important;background-size:44px 100%!important;box-shadow:0 0 12px #ffb020;animation:ldMove .7s linear infinite}
+#fill::after,#introFill::after{content:"";position:absolute;right:-24px;bottom:10px;width:48px;height:42px;background:var(--drone) center/contain no-repeat;filter:drop-shadow(0 0 6px #ffb020);animation:ldFly .6s ease-in-out infinite alternate}
+#fill::before,#introFill::before{content:"";position:absolute;right:-5px;top:0;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 14px 6px #ffb020;animation:ldSpark .25s infinite alternate}
+@keyframes ldMove{to{background-position:44px 0}}
+@keyframes ldFly{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-8px) rotate(6deg)}}
+@keyframes ldSpark{to{opacity:.3}}
+</style><script>(()=>{
+const d=document.getElementById("startDrones")?.style.getPropertyValue("--d1");
+if(d) document.documentElement.style.setProperty("--drone",d);
+["fill","introFill"].forEach(i=>document.getElementById(i)?.parentElement.classList.add("ldTrack"));
+})();</script><style>
+#ready,#force{background:radial-gradient(ellipse 35% 25% at 18% 22%,#4b5a2e 98%,#0000),radial-gradient(ellipse 30% 35% at 82% 70%,#4b5a2e 98%,#0000),radial-gradient(ellipse 40% 22% at 70% 18%,#6b5a35 98%,#0000),radial-gradient(ellipse 28% 30% at 25% 80%,#6b5a35 98%,#0000),radial-gradient(ellipse 45% 40% at 50% 50%,#1b2416 98%,#0000),#2c361f!important;box-shadow:inset 0 0 120px 40px #000d}
+#ready{position:fixed;inset:0;z-index:10000;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#f2eee3;font:900 min(30px,7vw) system-ui,sans-serif;text-shadow:0 0 12px #ffb020,0 3px 4px #000;overflow:hidden}
+#force{z-index:10001!important;overflow:hidden}
+#ready svg{width:min(130px,32vh);height:min(130px,32vh);filter:drop-shadow(0 0 16px #ffb020);animation:rdPulse 1s ease-in-out infinite alternate}
+#ready small{font-size:14px;padding:8px 26px;background:linear-gradient(#fff,#b9c2c9);color:#10151a;text-shadow:none;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,12px 100%,0 50%)}
+.rdDrone{position:absolute;width:min(110px,22vw);height:min(100px,20vw);background:var(--drone) center/contain no-repeat;filter:drop-shadow(0 0 10px #ffb020);pointer-events:none;animation:rdFly 2s ease-in-out infinite alternate}
+@keyframes rdFly{from{transform:translate(-8px,-10px) rotate(-8deg)}to{transform:translate(10px,12px) rotate(8deg)}}
+@keyframes rdPulse{to{transform:scale(1.1)}}
+</style><script>(()=>{
+const b=document.createElement("button"); b.type="button"; b.id="ready";
+b.innerHTML='<svg viewBox="0 0 100 100" fill="none" stroke="#ffb020" stroke-width="4"><path d="M50 3l41 23v48L50 97 9 74V26z" fill="#35421f"/><path d="M20 32q18-14 30 2t30-4v18q-16 14-30 0t-30 6z" fill="#6b5a35" stroke="none"/><circle cx="50" cy="50" r="23"/><path d="M50 17v22M50 61v22M17 50h22M61 50h22"/><circle cx="50" cy="50" r="4" fill="#ff4d2e" stroke="none"/></svg><span>هل أنت جاهز للمتعة؟</span><small>المس للدخول</small>';
+const drones=el=>[[4,6],[78,8],[2,68],[80,66],[20,38],[68,36]].forEach(([x,y],i)=>{const d=document.createElement("i");d.className="rdDrone";d.style.cssText=`left:${x}%;top:${y}%;animation-delay:-${i*.4}s`;el.append(d);});
+drones(b); const f=document.getElementById("force"); if(f) drones(f);
+b.onclick=()=>{startMusic();b.remove();};
+document.body.append(b);
+})();</script></body>
 </html>
