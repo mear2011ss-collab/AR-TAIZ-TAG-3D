@@ -85,7 +85,7 @@ const hush=setInterval(()=>{try{music.muted=true;}catch(e){}},100); // no menu m
 let over=false;
 const done=()=>{if(over)return;over=true;clearTimeout(wait);
   const c=document.createElement("div");c.textContent="AR TAIZ TAG 3D";
-  c.style.cssText="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,#3a2a08,#000 70%);color:#ffb020;font:900 7vw system-ui;text-shadow:0 0 24px #ffb020";
+  c.style.cssText="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--wall,#1a1613) center/cover;box-sizing:border-box;border:10px ridge #c9962e;box-shadow:inset 0 0 90px #000;color:#ffd97a;font:900 7vw system-ui;text-shadow:0 0 24px #ffb020";
   box.append(c);
   c.animate([{opacity:0},{opacity:1}],{duration:500,fill:"forwards"});
   setTimeout(()=>{clearInterval(hush);try{music.muted=false;}catch(e){}v.pause();
@@ -2507,5 +2507,25 @@ html body .metal.metal.red span{background:var(--red) center/cover!important;col
 #shopInfo,#roomCode{position:relative}
 #shopInfo::after,#roomCode::after{content:"";position:absolute;inset:3px;pointer-events:none;background:radial-gradient(circle,#fff 0 1px,#8b939a 2px 3px,#111 4px,transparent 5px) left top / 12px 12px no-repeat,radial-gradient(circle,#fff 0 1px,#8b939a 2px 3px,#111 4px,transparent 5px) right top / 12px 12px no-repeat,radial-gradient(circle,#fff 0 1px,#8b939a 2px 3px,#111 4px,transparent 5px) left bottom / 12px 12px no-repeat,radial-gradient(circle,#fff 0 1px,#8b939a 2px 3px,#111 4px,transparent 5px) right bottom / 12px 12px no-repeat}
 </style>
-</body>
+<style>
+#loading#loading,div:has(>div>#suName){background:var(--wall) center/cover!important;box-shadow:inset 0 0 120px 30px #000}
+div:has(>#suName){background:var(--dark) center/cover!important;border:8px solid transparent!important;border-image:linear-gradient(135deg,#f4f6f7,#4a5157 30%,#c3c9ce 55%,#2f353a 80%,#dfe4e8) 8!important}
+#suName,#suAge{background:#0b0d0f!important;border:2px solid #8b949e!important;box-shadow:inset 0 3px 8px #000}
+#suName~button{background:var(--bronze) center/cover!important;border:3px solid #ffe9a3!important;color:#fff4d0!important;text-shadow:0 -1px 2px #000;font-weight:900}
+#loading::before,#loading::after{content:"";position:absolute;left:0;right:0;height:14px;background:var(--steel) center/cover;box-shadow:0 0 12px #000}
+#loading::before{top:0}#loading::after{bottom:0}
+#shop#shop #shopView{border:10px solid transparent!important;background:radial-gradient(ellipse at 50% 92%,#ffb02066,transparent 45%) padding-box,var(--dark) center/cover padding-box,var(--steel) center/cover border-box!important}
+#shop#shop #shopInfo{border:8px solid transparent!important;background:var(--dark) center/cover padding-box,var(--steel) center/cover border-box!important}
+</style><script>
+// small check line on the main page: tells whether the videos are on the server and the sounds are loaded
+addEventListener("pointerdown",()=>{try{Sound.ctx?.resume();}catch(e){}},true);
+setTimeout(async()=>{
+  const head=async f=>{try{return (await fetch(f,{method:"HEAD",cache:"no-store"})).status;}catch(e){return "X";}};
+  const a=await head("intro.mp4"), b=await head("menu.mp4");
+  const d=document.createElement("button"); d.type="button";
+  d.style.cssText="position:fixed;bottom:2px;right:2px;z-index:10004;font:11px monospace;background:#000c;color:#7f7;border:0;padding:3px 6px;direction:ltr";
+  const show=()=>{d.textContent=`intro:${a} menu:${b} sound:${Sound.ctx?.state||"off"} ${Object.keys(Sound.samples||{}).length}/${Object.keys(SFX).length}`;};
+  show(); const t=setInterval(show,1000); d.onclick=()=>{clearInterval(t);d.remove();}; document.body.append(d);
+},3000);
+</script></body>
 </html>
