@@ -1,5 +1,5 @@
 // offline play: keeps the game's files on the phone. Change VERSION after replacing a model, icon or sound.
-const VERSION = "taiz-1";
+const VERSION = "taiz-2";
 const HOSTS = [location.host, "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
@@ -20,6 +20,7 @@ self.addEventListener("message", e => e.waitUntil((async () => {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || !HOSTS.includes(url.host)) return;
+  if (url.pathname.endsWith(".mp4")) return; // videos go straight to the network
   const page = req.mode === "navigate" || /\.(html|json)$/.test(url.pathname);
   e.respondWith((async () => {
     const c = await caches.open(VERSION);
