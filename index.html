@@ -449,8 +449,7 @@ const WEAPONS = [ // rate ms, mag size, reload s, box = hit area in PvP
   {name:"Sniper",  rate:1300, dmg:10,mag:5,  load:2.6, box:.03, boom:1400, len:.5,  art:"M62 0h6v50h14v-6h10v30H82v-8h-4l10 54H52l6-54H48V50h14z"},
   {name:"Pistol", rate:220, dmg:2,   mag:12, load:1.2, box:.05, boom:2600, len:.14, art:""},
   {name:"AK-74",  rate:100, dmg:1.5, mag:30, load:2.4, box:.06, boom:2200, len:.16, auto:true, art:""},
-  {name:"Rifle",   rate:100, dmg:1.3, mag:30, load:5.6, box:.06, boom:2400, len:.15, auto:true, art:""},
-  {name:"M4A4",    rate:90,  dmg:1.1, mag:30, load:2.1, box:.06, boom:3000, len:.14, auto:true, art:""}
+  {name:"Rifle",   rate:100, dmg:1.3, mag:30, load:5.6, box:.06, boom:2400, len:.15, auto:true, art:""}
 ];
 let S, enemies = [], bursts = [];
 const freshState = () => ({playing:false, hp:200, ammo:WEAPONS.map(w=>w.mag), score:0, wave:0, weapon:0,
@@ -964,7 +963,7 @@ function paintLoading(){ // weighted by file size, and lasts at least 8 seconds
   }
   if (ready) $("loading").style.display = "none";
 }
-const SIZES = {"bomb_original.glb": 1791448, "first_aid_kit_box_first_aid.glb": 7056968, "fps_ak_animated.glb": 8221784, "pistol_animated.glb": 8213096, "robo_bomb.glb": 236108, "sci-fi_flying_drone_robot__futuristic_drone.glb": 8771204, "sniper_animated.glb": 7511612, "animated_shotgun.glb": 11689892, "animated_rifle.glb": 7343852, "animated_fps_m4a4.glb": 13228236, "animated_assault_rifle.glb": 11516340}, got = {}; // one download per file, with real progress
+const SIZES = {"bomb_original.glb": 1791448, "first_aid_kit_box_first_aid.glb": 7056968, "fps_ak_animated.glb": 8221784, "pistol_animated.glb": 8213096, "robo_bomb.glb": 236108, "sci-fi_flying_drone_robot__futuristic_drone.glb": 8771204, "sniper_animated.glb": 7511612, "animated_shotgun.glb": 11689892, "animated_rifle.glb": 7343852, "animated_assault_rifle.glb": 11516340}, got = {}; // one download per file, with real progress
 const download = file => got[file] || (got[file] = fetch(file).then(async r => {
   if (!r.ok) throw 0;
   const reader = r.body.getReader(), parts = [];
@@ -986,7 +985,7 @@ const takes = (...n) => Object.fromEntries(n.map(k => [k, [k]]));
 load("animated_assault_rifle.glb", g => addRig(0, g, .03, [0,-1.02,0], takes("Take","Shoot","Reload","Hide","Watch"))); // M16, original textures
 load("animated_shotgun.glb", g => addRig(1, g, .01, [0,-.34,0], takes("Take","Shoot","ReloadStart","Reload","ReloadEnd","Hide","Watch"), 4));
 load("animated_rifle.glb", g => addRig(5, g, .01, [0,-.34,0], takes("Take","Shoot","Reload","Hide","Watch")));
-load("animated_fps_m4a4.glb", g => addRig(6, g, 1, [0,-1.62,0], takes("Take","Shoot","Reload","Hide")));
+
 load("pistol_animated.glb", g => addRig(3, g, 1, [.07,-.26,-.09],
   {Take:["Weild"], Shoot:["Fire"], Reload:["ReloadClip"], ReloadEmpty:["EmptyClipReload"], Idle:["Idle"]}));
 // The AK file has one long clip, so it is cut by frame numbers (30 fps)
@@ -1777,7 +1776,7 @@ function startGame(){
   tracker.tracks = [];
   Sound.reset();
   music.volume = BATTLE_VOL; startMusic(); applyMute(); hurtClear();
-  setWeapon(window.wallet?.equipped ?? 3); // starts with the pistol until others are bought
+  setWeapon(WEAPONS[window.wallet?.equipped] ? window.wallet.equipped : 3); // starts with the pistol until others are bought
   warmUp();
   $("start").style.display = $("over").style.display = "none";
   $("hud").style.display = "block";
@@ -2097,7 +2096,7 @@ body.low #gl,body.low #cam{animation:lowShake .28s linear infinite}
 <script id="shopCode">(()=>{
   const $ = id => document.getElementById(id);
   const FILES = ["animated_assault_rifle.glb","animated_shotgun.glb","sniper_animated.glb","pistol_animated.glb","fps_ak_animated.glb","animated_rifle.glb","animated_fps_m4a4.glb"];
-  const ORDER = [3,1,0,6,5,4,2]; // cheapest first
+  const ORDER = [3,1,0,5,4,2]; // cheapest first
   const ARMS = /sleeve|glove|arms|hands|shirt|gear|crosshair|shape_pose|^Material\.005$/i;
   let pick = 3, view = null, token = 0, yaw = 1.57, pitch = .15, held = null, raf = 0, side = 1, enteredAt = 0;
   const leaving = []; // weapons sliding out
