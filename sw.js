@@ -1,44 +1,33 @@
-// offline play: keeps the game's files on the phone. Change VERSION after replacing a model, icon or sound.
-const VERSION = "taiz-2";
-const HOSTS = [location.host, "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", e => e.waitUntil(
-  caches.keys().then(k => Promise.all(k.filter(n => n !== VERSION).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+const CACHE = "taiztag-v1";
+const CDN = /(^|\.)(jsdelivr\.net|cloudflare\.com|unpkg\.com|googleapis\.com|gstatic\.com)$/;
+const ASSET = /\.(glb|png|jpe?g|webp|mp3|ogg|m4a|wav)$/i;
 
-self.addEventListener("message", e => e.waitUntil((async () => {
-  const c = await caches.open(VERSION);
-  let ok = true;
-  for (const url of e.data.files){
-    const req = new Request(url, new URL(url, location).host === location.host ? {} : {mode:"no-cors"});
-    if (await c.match(req)) continue;
-    try { const r = await fetch(req); if (r.ok || r.type === "opaque") await c.put(req, r); else if (!/logo\.png|bg\.jpg/.test(url)) ok = false; }
-    catch(err) { ok = false; }
-  }
-  e.source.postMessage({offline:ok});
-})()));
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+
+// the game sends the list of its files; keep them for offline play
+self.addEventListener("message", e => {
+  const files = e.data && e.data.files;
+  if (!files) return;
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    let ok = true;
+    for (const f of files) {
+      try { if (!(await cache.match(f))) await cache.add(f); } catch (err) { ok = false; }
+    }
+    if (ok && e.source) e.source.postMessage({offline: true});
+  })());
+});
 
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== "GET" || !HOSTS.includes(url.host)) return;
-  if (url.pathname.endsWith(".mp4")) return; // videos go straight to the network
-  const page = req.mode === "navigate" || /\.(html|json)$/.test(url.pathname);
+  if (req.method !== "GET" || req.headers.has("range")) return;
+  if (url.origin !== location.origin && !CDN.test(url.hostname)) return;
   e.respondWith((async () => {
-    const c = await caches.open(VERSION);
-    if (page){ // newest page when online, the saved one when not
-      try { const r = await fetch(req); if (r.ok) c.put(req, r.clone()); return r; }
-      catch(err) { return (await c.match(req, {ignoreSearch:true})) || (await c.match("./")) || Response.error(); }
-    }
-    const hit = await c.match(req, {ignoreVary:true});
-    const range = req.headers.get("range");
-    if (hit && range && hit.type !== "opaque"){ // the music player asks for parts of the file
-      const buf = await hit.arrayBuffer(), m = /bytes=(\d+)-(\d*)/.exec(range);
-      const a = Number(m[1]), b = m[2] ? Number(m[2]) : buf.byteLength - 1;
-      return new Response(buf.slice(a, b+1), {status:206, headers:{"Content-Type":hit.headers.get("Content-Type") || "audio/mpeg",
-        "Content-Range":`bytes ${a}-${b}/${buf.byteLength}`, "Content-Length":String(b-a+1)}});
-    }
-    if (hit) return hit;
-    const r = await fetch(req);
-    if (!range && (r.status === 200 || r.type === "opaque")) c.put(req, r.clone());
-    return r;
+    const cache = await caches.open(CACHE);
+    const save = r => { if (r.ok || r.type === "opaque") cache.put(req, r.clone()).catch(() => {}); return r; };
+    if (ASSET.test(url.pathname)) return (await cache.match(req)) || save(await fetch(req));
+    try { return save(await fetch(req)); }   // pages and code: newest first
+    catch (err) { const hit = await cache.match(req); if (hit) return hit; throw err; }
   })());
 });
