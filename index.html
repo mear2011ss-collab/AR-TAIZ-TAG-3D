@@ -163,6 +163,7 @@ Promise.all(all.map(i=>i.decode())).then(()=>{
 <div id="roomCode" dir="rtl" style="display:none;position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:7;width:min(380px,80%);background:#10151af2;border:2px solid #ffb020;border-radius:8px;padding:8px 16px;text-align:center;color:#f2eee3;font:700 14px system-ui,sans-serif">رمز الغرفة، أعطه لأصدقائك<div id="roomNum" dir="ltr" style="font-size:34px;letter-spacing:8px;color:#ffb020"></div><div id="roomMe"></div><div id="roomCount"></div><button id="roomStart">ابدأ المباراة</button><div id="roomWait">بانتظار المضيف...</div><button type="button" id="roomCancel">إلغاء</button></div>
 
 <div id="scopeView"><svg viewBox="-100 -100 200 200" width="100%" height="100%" style="overflow:visible"><defs><radialGradient id="lens"><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient></defs><circle r="92" fill="url(#lens)"/><path fill="#000" fill-rule="evenodd" d="M-600-600H600V600H-600ZM0-92a92 92 0 1 0 .1 0Z"/><circle r="93" fill="none" stroke="#2b2f34" stroke-width="3"/><circle r="90" fill="none" stroke="#6a7078" stroke-width=".5"/><path stroke="#050505" stroke-width=".45" d="M-92 0H-3M3 0H92M0-92V-3M0 3V92M-48 -2V2M-2 -48H2M-40 -2V2M-2 -40H2M-32 -2V2M-2 -32H2M-24 -2V2M-2 -24H2M-16 -2V2M-2 -16H2M-8 -2V2M-2 -8H2M8 -2V2M-2 8H2M16 -2V2M-2 16H2M24 -2V2M-2 24H2M32 -2V2M-2 32H2M40 -2V2M-2 40H2M48 -2V2M-2 48H2"/><path stroke="#050505" stroke-width="2.6" d="M-92 0H-55M55 0H92M0 55V92"/><circle r=".9" fill="#ff2a1a"/></svg></div>
+<div id="dot" style="display:none;position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#ff3b30;box-shadow:0 0 6px #ff3b30;pointer-events:none"></div>
 <div id="hud">
   <div class="top"><span id="score"></span><span id="wave"></span><span id="left"></span></div>
   <div class="bars">
@@ -435,12 +436,7 @@ const WEAPONS = [ // rate ms, mag size, reload s, box = hit area in PvP
   {name:"Sniper",  rate:1300, dmg:10,mag:5,  load:2.6, box:.03, boom:1400, len:.5,  art:"M62 0h6v50h14v-6h10v30H82v-8h-4l10 54H52l6-54H48V50h14z"},
   {name:"Pistol", rate:220, dmg:2,   mag:12, load:1.2, box:.05, boom:2600, len:.14, art:""},
   {name:"AK-74",  rate:100, dmg:1.5, mag:30, load:2.4, box:.06, boom:2200, len:.16, auto:true, art:""},
-  {name:"Rifle",   rate:100, dmg:1.3, mag:30, load:5.6, box:.06, boom:2400, len:.15, auto:true, art:""},
-{name:"LMG", rate:110, dmg:1.4, mag:100, load:15.6, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"SMG9", rate:75, dmg:0.8, mag:30, load:7.4, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"SMG", rate:85, dmg:0.9, mag:30, load:7.8, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"Carbine", rate:130, dmg:1.5, mag:30, load:7.4, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"Dual SMGs", rate:60, dmg:0.9, mag:60, load:4.1, box:.06, boom:2400, len:.14, auto:true, art:""}
+  {name:"Rifle",   rate:100, dmg:1.3, mag:30, load:5.6, box:.06, boom:2400, len:.15, auto:true, art:""}
 ];
 let S, enemies = [], bursts = [];
 const freshState = () => ({playing:false, hp:200, ammo:WEAPONS.map(w=>w.mag), score:0, wave:0, weapon:0,
@@ -831,8 +827,8 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(room, .04).text
 /* ========== 3D MODELS ========== */
 const gun = new THREE.Group(); camera.add(gun);
 gun.visible = false;
-const AIM = [[-.042,-.003], [-.025,.022], null, [-.07,.03], [-.09,.03], [-.017,.002], [-.033,.034]];
-const rigs = [], MUZZLE = [[.042,-.037,-.52], [.025,-.034,-.31], [0.090,-0.106,-1.159], [.07,-.07,-.63], [.09,-.09,-.86], [.018,-.024,-.18], [.035,-.122,-.69]];
+const AIM = [[-.042,-.003], [-.025,.022], [-.09,0], [-.07,.03], [-.09,.03], [-.017,.002]];
+const rigs = [], MUZZLE = [[.042,-.037,-.52], [.025,-.034,-.31], [0.090,-0.106,-1.159], [.07,-.07,-.63], [.09,-.09,-.86], [.018,-.024,-.18]];
 // Filmed flash (FXElements side 012), full resolution. Each entry: crop box in the 4K frame + image.
 // The barrel tip is at (3535,1150) and the flame points to the left of the frame.
 const FLASH = MUZZLE_FRAMES.map(([x0,y0,x1,y1,data]) => {
@@ -951,11 +947,11 @@ function paintLoading(){ // weighted by file size, and lasts at least 8 seconds
   $("fill").style.width = pct; $("pct").textContent = pct;
   if ($("introFill")){
     $("introFill").style.width = pct; $("introPct").textContent = loadText + pct;
-    if (ready){ try { localStorage.setItem("artag-loaded", "1"); } catch(e) {} saveOffline(); $("introLoad").remove(); document.querySelector("#intro button").style.visibility = ""; }
+    if (ready){ try { localStorage.setItem("artag-loaded", "1"); } catch(e) {} saveOffline(); $("introLoad").remove(); document.querySelector("#intro button").style.visibility = ""; document.querySelector('#intro img[alt="AR TAIZ TAG 3D"]')?.remove(); }
   }
   if (ready) $("loading").style.display = "none";
 }
-const SIZES = {"lmg_animated.glb": 10626104, "fps_smg9_animated.glb": 7484692, "fps_animated_smg.glb": 7394156, "fps_animated_carbine.glb": 7946052, "dual_smgs.glb": 8631788, "bomb_original.glb": 1791448, "first_aid_kit_box_first_aid.glb": 7056968, "fps_ak_animated.glb": 8221784, "pistol_animated.glb": 8213096, "robo_bomb.glb": 236108, "sci-fi_flying_drone_robot__futuristic_drone.glb": 8771204, "sniper_animated.glb": 7511612, "animated_shotgun.glb": 11689892, "animated_rifle.glb": 7343852, "animated_assault_rifle.glb": 11516340}, got = {}; // one download per file, with real progress
+const SIZES = {"bomb_original.glb": 1791448, "first_aid_kit_box_first_aid.glb": 7056968, "fps_ak_animated.glb": 8221784, "pistol_animated.glb": 8213096, "robo_bomb.glb": 236108, "sci-fi_flying_drone_robot__futuristic_drone.glb": 8771204, "sniper_animated.glb": 7511612, "animated_shotgun.glb": 11689892, "animated_rifle.glb": 7343852, "animated_assault_rifle.glb": 11516340}, got = {}; // one download per file, with real progress
 const download = file => got[file] || (got[file] = fetch(file).then(async r => {
   if (!r.ok) throw 0;
   const reader = r.body.getReader(), parts = [];
@@ -986,16 +982,6 @@ load("fps_ak_animated.glb", g => addRig(4, g, .01, [.09,-.22,-.09],
 // Sniper: one long clip too. "Shoot" is the bolt cycle, "Reload" is the magazine change plus bolt
 load("sniper_animated.glb", g => addRig(2, g, .01, [.09,-.22,-.09],
   {Take:["allanims",182,201], Shoot:["allanims",18,44], Reload:["allanims",52,146], Idle:["allanims",0,2]}));
-load("lmg_animated.glb", g => addRig(6, g, 1, [.09,-.22,-.09],
-  {Take:["allanims",0,50], Reload:["allanims"], Idle:["allanims",51,53]}));
-load("fps_smg9_animated.glb", g => addRig(7, g, 0.01, [.09,-.22,-.09],
-  {Take:["allanims",0,43], Shoot:["allanims",47,61], Reload:["allanims"], Idle:["allanims",44,46]}));
-load("fps_animated_smg.glb", g => addRig(8, g, 0.01, [.09,-.22,-.09],
-  {Take:["allanims",0,58], Reload:["allanims"], Idle:["allanims",180,185]}));
-load("fps_animated_carbine.glb", g => addRig(9, g, 1, [.09,-.22,-.09],
-  {Reload:["allanims"], Idle:["allanims",0,2]}));
-load("dual_smgs.glb", g => addRig(10, g, 0.01, [0,-.2,-.09],
-  {Reload:["allanimations"], Idle:["allanimations",0,2]}));
 $("go").disabled = true; // until the drone is ready
 load("sci-fi_flying_drone_robot__futuristic_drone.glb", g => { droneModel = mergeByMaterial(g.scene); $("go").disabled = false; });
 
@@ -1273,7 +1259,7 @@ function particle(obj, pos, v, life, grow, gravity){
   bursts.push({obj, v, life, max:life, grow, gravity});
 }
 // Bullets and casings. Sizes are [flash, tracer width, casing size] per weapon
-const FX = [[.11,.006,1], [.07,.004,.6], [.2,.011,1.7], [.08,.005,.7], [.13,.007,1], [.045,.005,.45], [.14,.006,1]];
+const FX = [[.11,.006,1], [.07,.004,.6], [.2,.011,1.7], [.08,.005,.7], [.13,.007,1], [.045,.005,.45]];
 const tracers = [], UP = new THREE.Vector3(0,1,0);
 const tracerGeo = new THREE.CylinderGeometry(1,.15,1,6,1,true), caseGeo = new THREE.CylinderGeometry(.0045,.0045,.024,8);
 const tracerMat = new THREE.MeshBasicMaterial({color:0xffd27a, transparent:true, opacity:.9, blending:THREE.AdditiveBlending, depthWrite:false});
@@ -1328,7 +1314,7 @@ function updateCasings(dt){
 function shotEffects(i, hitPoint){
   camera.updateMatrixWorld();
   const [size, width] = FX[i], m = MUZZLE[i], aimed = gun.visible && camera.zoom === 2;
-  const a = aimed && AIM[i] || [0,0];
+  const a = [AIM[i][0], aimed ? AIM[i][1] : 0];
   const local = !gun.visible ? [0,-.12,-.6] : [m[0]+a[0], m[1]+a[1], m[2]]; // barrel tip as seen by the camera
   const from = world(...local), dir = ray.ray.direction;
   const end = hitPoint ? hitPoint.clone() : dir.clone().multiplyScalar(40);
@@ -1360,7 +1346,7 @@ function burst(pos, n){ // bullet sparks
   for (let i=0;i<n;i++) particle(sprite(TEX.fire, .08, true), pos, rnd(4), .25, 0, 5);
 }
 const GUN_ICONS = ['url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2018h14v-3h10l3%203h8v-8h24v4h-4v4h20v-2h8v2h13v-6h4v6h16v5H92v4H72l5%2017h-12l-6-17h-6l-2%208h-6l1-8H34l-7%203-4%2011H8l6-16H2z%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2030l24-13h34v-3h56v6H62v3h52v5H86v7H66v-7H52l-2%205h-8l2-6h-8L14%2040H4z%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2022h20l8-3h8v-4h-5V5h12l3%203h20l3-3h12v10H71v4h16v3h22v-3h9v11h-9v-3H74v6H62l-3%2012h-9l2-12H38l-8%204-5%209H6l6-15H2z%22/%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M48%2015h16v5H48z%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M30%208h62v3h3v11H68l-2%208H52l-7%2016H28l9-21-7-4z%22/%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23f2eee3%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M55%2023c0%208%209%208%2011%200%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2020l26-6h12v-4h22l4%204h18v-3h14v3h6V7h4v7h10v4h-10v4H82v3H70c1%2010%205%2016%2012%2021l-10%202c-9-6-13-13-14-22h-8l-4%2014H36l4-14-10%201L6%2034H2z%22/%3E%3C/svg%3E")'];
-const SHOT_SFX = ["m16","shotgun","sniper","pistol","ak","ak","m16","pistol","pistol","ak","m16"];
+const SHOT_SFX = ["m16","shotgun","sniper","pistol","ak","ak"];
 GUN_ICONS.push(GUN_ICONS[4], GUN_ICONS[0], GUN_ICONS[0], GUN_ICONS[0], GUN_ICONS[4], GUN_ICONS[0]);
 // Unity Labs Explosion01-light flipbook (CC0): 7x7 frames on one texture
 const boomTex = new THREE.Texture(), boomImg = new Image();
@@ -1625,7 +1611,7 @@ function shoot(now){
   animate("Shoot");
   shotEffects(S.weapon, hit?.point);
   flash($("gun"), "kick", 80);
-  Sound.play(SHOT_SFX[S.weapon], .9, 0, w.auto ? .55 : 0);
+  Sound.play(SHOT_SFX[S.weapon], 1, 0, w.auto ? .55 : 0);
 }
 function reload(){
   if (switching || S.reloadT || S.ammo[S.weapon] >= WEAPONS[S.weapon].mag) return;
@@ -1664,19 +1650,20 @@ function banner(t){ $("msg").textContent = t; clearTimeout(msgTimer); msgTimer =
 function flash(el, cls, ms){ el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); }
 function setScope(on){
   endHold();
-  const z = on || 1; // 2, 4 or 6
+  const z = on || 1; // 2 or 4
   $("scope").textContent = z > 1 ? "Scope " + z + "x" : "Scope";
   camera.zoom = z; camera.updateProjectionMatrix();
   $("cam").style.transform = on ? `scale(${z})` : "";
-  $("scopeView").style.display = z >= 2 ? "block" : "none";
+  $("scopeView").style.display = z >= 4 ? "block" : "none";
+  $("dot").style.display = z === 2 ? "block" : "none";
   rigs.forEach((r, i) => { if (r) r.model.visible = i === S.weapon; });
-  gun.visible = z < 2 && !!rigs[S.weapon];
+  gun.visible = z < 4 && !!rigs[S.weapon];
   $("gun").style.display = on || gun.visible ? "none" : "";
   $("scope").style.visibility = S.weapon === 1 ? "hidden" : "";
 }
 $("scope").onclick = () => {
   if (S.weapon === 1) return; // the shotgun has no scope
-  const levels = S.weapon === 2 ? [1,2,4,6] : [1,2]; // 4x and 6x are for the sniper only
+  const levels = S.weapon === 2 ? [1,4] : [1,2]; // 4x for the sniper only
   setScope(levels[(levels.indexOf(camera.zoom) + 1) % levels.length]);
 };
 /* ========== THERMAL VIEW: a visual effect that highlights detected enemies ========== */
@@ -1901,7 +1888,7 @@ function loop(now){
   { const r = rigs[S.weapon]; // inspect the weapon after 10 quiet seconds
     if (r?.clips.Watch && !S.reloadT && !S.firing && !switching && camera.zoom === 1 && performance.now() - r.since > 10000) animate("Watch"); }
   const aim = camera.zoom === 2 ? AIM[S.weapon] : null; // bring the sights to the center
-  gun.position.set(aim ? aim[0] : 0, aim ? aim[1] : 0, kick * .03); // z = recoil
+  gun.position.set(AIM[S.weapon][0], aim ? aim[1] : 0, kick * .03); // z = recoil
   updateHUD();
   if (thermal && !pvp) paintDrones();
   renderer.render(scene, camera);
@@ -1990,6 +1977,12 @@ home.onclick=()=>{Net.close();$('status').textContent='';$('over').style.display
 #signup label.agree{display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:1vh}
 #signup summary{color:#ffd97a;font-size:13px}#signup details p{font-size:12px;margin:4px 0}
 #suError{min-height:16px;margin:4px 0;color:#ff7b6e;font-size:13px}
+#signup #step2{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2vh 2vw;align-content:center;align-items:stretch}
+#signup #step2>div:first-child{display:contents}
+#signup #step2 h2{grid-column:1/-1;grid-row:1;margin:0;text-align:center}
+#signup #suDone{grid-column:1/-1;order:9;justify-self:center;max-width:360px;min-height:48px}
+#signup #step2 .card{display:flex;flex-direction:column;gap:1vh}
+#signup #step2 .card button{margin-top:auto;min-height:44px}
 #signup .card{text-align:center}#signup .card h3{margin:0;font:900 min(5vh,21px) serif;color:#ffd97a}#signup .card p{font-size:13px;min-height:2.6em}#signup .card button{width:100%}
 </style>
 <div class="ob"><div class="bars"><i class="on"></i><i id="bar2"></i></div>
@@ -2019,9 +2012,9 @@ home.onclick=()=>{Net.close();$('status').textContent='';$('over').style.display
   const read = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
   let points = Number(read("artag-xp")) || 0, player = null;
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
-  let owned = [3]; try { owned = JSON.parse(read("artag-owned")) || [3]; } catch(e) {}
+  let owned = [3]; try { owned = (JSON.parse(read("artag-owned")) || [3]).filter(i => i < 6); } catch(e) {}
   const wallet = window.wallet = { // one dollar for every 10 points; the pistol is free
-    prices:[4000, 2500, 15000, 0, 10000, 8000, 14000, 9000, 7000, 11000, 12000],
+    prices:[4000, 2500, 15000, 0, 10000, 8000],
     coins:Number(read("artag-coins")) || 0, owned,
     equipped:owned.includes(Number(read("artag-equipped"))) ? Number(read("artag-equipped")) : 3,
     add(n){ this.coins += n; write("artag-coins", this.coins); },
@@ -2042,7 +2035,7 @@ home.onclick=()=>{Net.close();$('status').textContent='';$('over').style.display
   show();
   const again = player?.ageGroup && (!read("artag-cam") || !read("artag-move") || (player.ageGroup === "18plus" && !read("artag-geo")));
   if (player?.ageGroup && !again) return;
-  if (again){ $("step1").style.display = "none"; $("step2").style.display = "flex"; $("bar2").className = "on"; }
+  if (again){ $("step1").style.display = "none"; $("step2").style.display = "grid"; $("bar2").className = "on"; }
   if (player) $("suName").value = player.name;
   $("signup").style.display = "block";
   const art = document.querySelector("#intro img"); if (art) $("signup").style.backgroundImage = `url(${art.src})`;
@@ -2054,11 +2047,16 @@ home.onclick=()=>{Net.close();$('status').textContent='';$('over').style.display
   $("suSave").onclick = () => {
     const name = $("suName").value.trim();
     if (name.length < 2) return $("suError").textContent = "اكتب اسمك (حرفان على الأقل).";
-    player = {name, ageGroup}; show();
+    player = {name, ageGroup}; show(); gate();
     try { localStorage.setItem("artag-player", JSON.stringify(player)); } catch(e) {}
-    $("step1").style.display = "none"; $("step2").style.display = "flex"; $("bar2").className = "on";
+    $("step1").style.display = "none"; $("step2").style.display = "grid"; $("bar2").className = "on";
   };
-  const granted = id => { $(id).textContent = "✓ مفعّلة"; $(id).className = "sel"; };
+  const adult = () => player?.ageGroup === "18plus";
+  const gate = () => {
+    $("permGeo").parentElement.style.display = adult() ? "" : "none";
+    $("suDone").disabled = !["permCam", "permMove", ...(adult() ? ["permGeo"] : [])].every(id => $(id).classList.contains("sel"));
+  };
+  const granted = id => { $(id).textContent = "✓ مفعّلة"; $(id).className = "sel"; gate(); };
   $("permCam").onclick = async () => {
     try { (await navigator.mediaDevices.getUserMedia({video:true})).getTracks().forEach(t => t.stop()); write("artag-cam", "1"); granted("permCam"); }
     catch(e) { $("permCam").textContent = "ما انفتحت، اسمح من إعدادات المتصفح"; }
@@ -2078,7 +2076,8 @@ home.onclick=()=>{Net.close();$('status').textContent='';$('over').style.display
       () => $("permGeo").textContent = "ما انفتح، اسمح من الإعدادات", {enableHighAccuracy:true, timeout:15000});
   };
   for (const [k, id] of [["artag-cam","permCam"], ["artag-move","permMove"], ["artag-geo","permGeo"]]) if (read(k)) granted(id);
-  $("suDone").onclick = () => $("signup").style.display = "none";
+  gate();
+  $("suDone").onclick = () => { gate(); if (!$("suDone").disabled) $("signup").style.display = "none"; };
 })();</script>
 <style>
 #start>.brand,#start>.menu{position:relative;z-index:1}
@@ -2158,8 +2157,8 @@ body.low #gl,body.low #cam{animation:lowShake .28s linear infinite}
 </div>
 <script id="shopCode">(()=>{
   const $ = id => document.getElementById(id);
-  const FILES = ["animated_assault_rifle.glb","animated_shotgun.glb","sniper_animated.glb","pistol_animated.glb","fps_ak_animated.glb","animated_rifle.glb","lmg_animated.glb","fps_smg9_animated.glb","fps_animated_smg.glb","fps_animated_carbine.glb","dual_smgs.glb"];
-  const ORDER = [3,1,0,5,4,8,7,9,10,6,2]; // cheapest first
+  const FILES = ["animated_assault_rifle.glb","animated_shotgun.glb","sniper_animated.glb","pistol_animated.glb","fps_ak_animated.glb","animated_rifle.glb"];
+  const ORDER = [3,1,0,5,4,2]; // cheapest first
   const ARMS = /sleeve|glove|arms|hands|shirt|gear|crosshair|shape_pose|^Material\.005$/i;
   let pick = 3, view = null, token = 0, yaw = 1.57, pitch = .15, held = null, raf = 0, side = 1, enteredAt = 0;
   const leaving = []; // weapons sliding out
@@ -2645,19 +2644,19 @@ set("--red",steel(["#d8493c","#8a140c","#b02a1e","#5c0a05"]));
 // on the device). Each recording is decoded once, brought to full loudness and kept as a small WAV.
 (()=>{
 const pool={}, turn={}, web=Sound.play;
-function wav(buf){
+function wav(buf, drive){
   const ch=buf.numberOfChannels, n=buf.length, data=[...Array(ch)].map((_,c)=>buf.getChannelData(c));
   let peak=.001; for(const d of data) for(const v of d) peak=Math.max(peak,Math.abs(v));
   const view=new DataView(new ArrayBuffer(44+n*ch*2)), str=(o,s)=>[...s].forEach((c,i)=>view.setUint8(o+i,c.charCodeAt(0)));
   str(0,"RIFF");view.setUint32(4,36+n*ch*2,true);str(8,"WAVEfmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,ch,true);
   view.setUint32(24,buf.sampleRate,true);view.setUint32(28,buf.sampleRate*ch*2,true);view.setUint16(32,ch*2,true);view.setUint16(34,16,true);str(36,"data");view.setUint32(40,n*ch*2,true);
-  let o=44; for(let i=0;i<n;i++) for(let c=0;c<ch;c++,o+=2) view.setInt16(o,data[c][i]/peak*32000,true);
+  let o=44; for(let i=0;i<n;i++) for(let c=0;c<ch;c++,o+=2) view.setInt16(o,(drive ? Math.tanh(data[c][i]/peak*drive)/Math.tanh(drive) : data[c][i]/peak)*32000,true);
   return URL.createObjectURL(new Blob([view],{type:"audio/wav"}));
 }
 (async()=>{
   for(const k in SFX){ try{
     const b=await new OfflineAudioContext(1,1,44100).decodeAudioData(Uint8Array.from(atob(SFX[k]),x=>x.charCodeAt(0)).buffer);
-    const url=wav(b); turn[k]=0; pool[k]=[...Array(k==="casing"?2:5)].map(()=>{const a=new Audio(url);a.preload="auto";return a;});
+    const url=wav(b, SHOT_SFX.includes(k) ? 3 : 0); turn[k]=0; pool[k]=[...Array(k==="casing"?2:5)].map(()=>{const a=new Audio(url);a.preload="auto";return a;});
   }catch(e){} }
 })();
 Sound.play=function(name,vol=1,delay=0,cut=0){
@@ -2695,5 +2694,17 @@ window.sfxReady=()=>Object.keys(pool).length;
     el.style.display = "block";
   }, 2000);
 })();</script>
+<style>/* HUD layout: health and energy in the corner, score / wave / drones stacked under them */
+#hud .bars{left:calc(30px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:36%}
+#hud .bars>.bar:first-child::after{display:none}
+#hud .top{left:calc(30px + env(safe-area-inset-left));right:auto;top:calc(58px + env(safe-area-inset-top));flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;width:116px}
+#hud .top span{text-align:center;font-size:14px;white-space:nowrap}
+#hud #blood{left:calc(6px + env(safe-area-inset-left))!important;top:calc(7px + env(safe-area-inset-top))!important}
+#hud #hpText{left:calc(36% + 38px + env(safe-area-inset-left));top:calc(6px + env(safe-area-inset-top))}
+#hud #lost{left:calc(160px + env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top))}
+#hud #bossBar{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));width:220px;transform:translateX(-50%);text-align:center}
+#hud #swap{top:calc(8px + env(safe-area-inset-top))}
+#hud #exitBtn,#hud #muteBtn{top:calc(18px + env(safe-area-inset-top))!important}
+</style>
 </body>
 </html>
