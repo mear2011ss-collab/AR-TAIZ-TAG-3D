@@ -84,12 +84,13 @@ const box=document.getElementById("introVid"), v=box.firstElementChild;
 const hush=setInterval(()=>{try{music.muted=true;}catch(e){}},100); // no menu music over the video
 let over=false;
 const done=()=>{if(over)return;over=true;clearTimeout(wait);
-  const c=document.createElement("div");c.textContent="AR TAIZ TAG 3D";
-  c.style.cssText="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--wall,#1a1613) center/cover;box-sizing:border-box;border:10px ridge #c9962e;box-shadow:inset 0 0 90px #000;color:#ffd97a;font:900 7vw system-ui;text-shadow:0 0 24px #ffb020";
-  box.append(c);
-  c.animate([{opacity:0},{opacity:1}],{duration:500,fill:"forwards"});
-  setTimeout(()=>{clearInterval(hush);try{music.muted=false;}catch(e){}v.pause();
-    box.animate([{opacity:1,transform:"scale(1)",filter:"brightness(1)"},{opacity:0,transform:"scale(1.15)",filter:"brightness(2)"}],{duration:900,fill:"forwards"}).onfinish=()=>box.remove();},1400);
+  const c=document.createElement("div");c.id="gate";
+  c.innerHTML='<i class="door"></i><i class="door r"></i><div class="crest"><svg viewBox="0 0 120 130"><defs><linearGradient id="gm" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".3" stop-color="#8d979e"/><stop offset=".55" stop-color="#e6eaed"/><stop offset="1" stop-color="#394046"/></linearGradient></defs><path d="M60 4l52 20v44c0 30-22 48-52 58C30 116 8 98 8 68V24z" fill="#171b1f" stroke="url(#gm)" stroke-width="7"/><circle cx="60" cy="62" r="27" fill="none" stroke="#ffb020" stroke-width="5"/><path d="M60 24v26M60 74v26M22 62h26M72 62h26" stroke="#ffb020" stroke-width="5"/><circle cx="60" cy="62" r="5" fill="#ff4d2e"/></svg><h1>AR TAIZ TAG <b>3D</b></h1><em></em></div>';
+  for(let k=0;k<30;k++){const e=document.createElement("u");e.style.cssText=`left:${Math.random()*100}%;animation-duration:${1+Math.random()*1.6}s;animation-delay:-${Math.random()*2}s`;c.append(e);}
+  box.append(c); v.pause();
+  setTimeout(()=>{clearInterval(hush);try{music.muted=false;}catch(e){}
+    box.style.background="transparent"; v.style.display="none"; c.classList.add("open");
+    setTimeout(()=>box.remove(),900);},2400);
 };
 const wait=setTimeout(()=>{if(v.currentTime===0)done();},10000); // too slow: go straight to loading
 v.onended=v.onerror=done; // no intro.mp4: skipped
@@ -449,7 +450,12 @@ const WEAPONS = [ // rate ms, mag size, reload s, box = hit area in PvP
   {name:"Sniper",  rate:1300, dmg:10,mag:5,  load:2.6, box:.03, boom:1400, len:.5,  art:"M62 0h6v50h14v-6h10v30H82v-8h-4l10 54H52l6-54H48V50h14z"},
   {name:"Pistol", rate:220, dmg:2,   mag:12, load:1.2, box:.05, boom:2600, len:.14, art:""},
   {name:"AK-74",  rate:100, dmg:1.5, mag:30, load:2.4, box:.06, boom:2200, len:.16, auto:true, art:""},
-  {name:"Rifle",   rate:100, dmg:1.3, mag:30, load:5.6, box:.06, boom:2400, len:.15, auto:true, art:""}
+  {name:"Rifle",   rate:100, dmg:1.3, mag:30, load:5.6, box:.06, boom:2400, len:.15, auto:true, art:""},
+{name:"LMG", rate:110, dmg:1.4, mag:100, load:6, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"SMG9", rate:75, dmg:0.8, mag:30, load:1.8, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"SMG", rate:85, dmg:0.9, mag:30, load:3.7, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"Carbine", rate:130, dmg:1.5, mag:30, load:7, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"Dual SMGs", rate:60, dmg:0.9, mag:60, load:4, box:.06, boom:2400, len:.14, auto:true, art:""}
 ];
 let S, enemies = [], bursts = [];
 const freshState = () => ({playing:false, hp:200, ammo:WEAPONS.map(w=>w.mag), score:0, wave:0, weapon:0,
@@ -738,6 +744,7 @@ const Sound = {
   },
   play(name, vol=1, delay=0, cut=0){
     const buf = this.samples?.[name]; if (!buf) return null;
+    vol *= name === "m16" ? 6 : name === "ak" ? 2.5 : 1; // these two recordings are much quieter than the rest
     const c = this.ctx, n = c.createBufferSource(), g = c.createGain(), t = c.currentTime + delay;
     n.buffer = buf; g.gain.setValueAtTime(vol, t);
     if (cut){ g.gain.setValueAtTime(vol, t + cut*.5); g.gain.linearRampToValueAtTime(.001, t + cut); }
@@ -890,15 +897,15 @@ function matte(m){
   m.needsUpdate = true;
 }
 function fixGun(i, o){ // per-model geometry and material repairs
-    if (i === 1 || i === 6){ // their gun meshes are stored far bigger than the hands
+    if (i === 1 || i === -1){ // their gun meshes are stored far bigger than the hands
       o.geometry.computeBoundingBox();
       const b = o.geometry.boundingBox;
       if (Math.max(-b.min.x, -b.min.y, -b.min.z, b.max.x, b.max.y, b.max.z) > 200){
-        if (i === 6) o.geometry.rotateX(Math.PI).scale(.0001,.0001,.0001).translate(-.125,0,0);
+        if (i === -1) o.geometry.rotateX(Math.PI).scale(.0001,.0001,.0001).translate(-.125,0,0);
         else { o.geometry.scale(.01,.01,.01); if (o.material.name === "Material.005") o.geometry.translate(.6, 9.6, 0); }
       }
     }
-    if (i === 6 && o.material.name === "weapon_rif_m4a4") matte(o.material);
+    if (i === -1 && o.material.name === "weapon_rif_m4a4") matte(o.material);
     if (o.material.map) o.material.map.anisotropy = 4;
     // Some gun meshes are stored far bigger than the hands: shrink and seat them
     if (o.material.name === "M16A3") o.geometry.scale(.01,.01,.01).translate(.6, 9.6, 0);
@@ -963,7 +970,7 @@ function paintLoading(){ // weighted by file size, and lasts at least 8 seconds
   }
   if (ready) $("loading").style.display = "none";
 }
-const SIZES = {"bomb_original.glb": 1791448, "first_aid_kit_box_first_aid.glb": 7056968, "fps_ak_animated.glb": 8221784, "pistol_animated.glb": 8213096, "robo_bomb.glb": 236108, "sci-fi_flying_drone_robot__futuristic_drone.glb": 8771204, "sniper_animated.glb": 7511612, "animated_shotgun.glb": 11689892, "animated_rifle.glb": 7343852, "animated_assault_rifle.glb": 11516340}, got = {}; // one download per file, with real progress
+const SIZES = {"lmg_animated.glb": 10626104, "fps_smg9_animated.glb": 7484692, "fps_animated_smg.glb": 7394156, "fps_animated_carbine.glb": 7946052, "dual_smgs.glb": 8631788, "bomb_original.glb": 1791448, "first_aid_kit_box_first_aid.glb": 7056968, "fps_ak_animated.glb": 8221784, "pistol_animated.glb": 8213096, "robo_bomb.glb": 236108, "sci-fi_flying_drone_robot__futuristic_drone.glb": 8771204, "sniper_animated.glb": 7511612, "animated_shotgun.glb": 11689892, "animated_rifle.glb": 7343852, "animated_assault_rifle.glb": 11516340}, got = {}; // one download per file, with real progress
 const download = file => got[file] || (got[file] = fetch(file).then(async r => {
   if (!r.ok) throw 0;
   const reader = r.body.getReader(), parts = [];
@@ -994,6 +1001,16 @@ load("fps_ak_animated.glb", g => addRig(4, g, .01, [.09,-.22,-.09],
 // Sniper: one long clip too. "Shoot" is the bolt cycle, "Reload" is the magazine change plus bolt
 load("sniper_animated.glb", g => addRig(2, g, .01, [.09,-.22,-.09],
   {Take:["allanims",182,201], Shoot:["allanims",18,44], Reload:["allanims",52,146], Idle:["allanims",0,2]}));
+load("lmg_animated.glb", g => addRig(6, g, 1, [.09,-.22,-.09],
+  {Take:["allanims",0,50], Reload:["allanims",54,360], Idle:["allanims",51,53]}));
+load("fps_smg9_animated.glb", g => addRig(7, g, 0.01, [.09,-.22,-.09],
+  {Take:["allanims",0,43], Shoot:["allanims",47,61], Reload:["allanims",65,115], Idle:["allanims",44,46]}));
+load("fps_animated_smg.glb", g => addRig(8, g, 0.01, [.09,-.22,-.09],
+  {Take:["allanims",0,58], Reload:["allanims",64,176], Idle:["allanims",180,185]}));
+load("fps_animated_carbine.glb", g => addRig(9, g, 1, [.09,-.22,-.09],
+  {Reload:["allanims",10,222], Idle:["allanims",0,2]}));
+load("dual_smgs.glb", g => addRig(10, g, 0.01, [0,-.2,-.09],
+  {Reload:["allanimations",0,123], Idle:["allanimations",0,2]}));
 $("go").disabled = true; // until the drone is ready
 load("sci-fi_flying_drone_robot__futuristic_drone.glb", g => { droneModel = mergeByMaterial(g.scene); $("go").disabled = false; });
 
@@ -1358,8 +1375,8 @@ function burst(pos, n){ // bullet sparks
   for (let i=0;i<n;i++) particle(sprite(TEX.fire, .08, true), pos, rnd(4), .25, 0, 5);
 }
 const GUN_ICONS = ['url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2018h14v-3h10l3%203h8v-8h24v4h-4v4h20v-2h8v2h13v-6h4v6h16v5H92v4H72l5%2017h-12l-6-17h-6l-2%208h-6l1-8H34l-7%203-4%2011H8l6-16H2z%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2030l24-13h34v-3h56v6H62v3h52v5H86v7H66v-7H52l-2%205h-8l2-6h-8L14%2040H4z%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2022h20l8-3h8v-4h-5V5h12l3%203h20l3-3h12v10H71v4h16v3h22v-3h9v11h-9v-3H74v6H62l-3%2012h-9l2-12H38l-8%204-5%209H6l6-15H2z%22/%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M48%2015h16v5H48z%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M30%208h62v3h3v11H68l-2%208H52l-7%2016H28l9-21-7-4z%22/%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23f2eee3%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M55%2023c0%208%209%208%2011%200%22/%3E%3C/svg%3E")','url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%2048%22%3E%3Cpath%20fill%3D%22%23f2eee3%22%20d%3D%22M2%2020l26-6h12v-4h22l4%204h18v-3h14v3h6V7h4v7h10v4h-10v4H82v3H70c1%2010%205%2016%2012%2021l-10%202c-9-6-13-13-14-22h-8l-4%2014H36l4-14-10%201L6%2034H2z%22/%3E%3C/svg%3E")'];
-const SHOT_SFX = ["m16","shotgun","sniper","pistol","ak","ak","m16"];
-GUN_ICONS.push(GUN_ICONS[4], GUN_ICONS[0]);
+const SHOT_SFX = ["m16","shotgun","sniper","pistol","ak","ak","m16","pistol","pistol","ak","m16"];
+GUN_ICONS.push(GUN_ICONS[4], GUN_ICONS[0], GUN_ICONS[0], GUN_ICONS[0], GUN_ICONS[4], GUN_ICONS[0]);
 // Unity Labs Explosion01-light flipbook (CC0): 7x7 frames on one texture
 const boomTex = new THREE.Texture(), boomImg = new Image();
 boomImg.onload = () => { boomTex.image = boomImg; boomTex.needsUpdate = true; renderer.initTexture(boomTex); }; // upload before the first explosion
@@ -1986,7 +2003,7 @@ home.onclick=()=>{Net.close();$('status').textContent='';$('over').style.display
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
   let owned = [3]; try { owned = JSON.parse(read("artag-owned")) || [3]; } catch(e) {}
   const wallet = window.wallet = { // one dollar for every 10 points; the pistol is free
-    prices:[4000, 2500, 15000, 0, 10000, 8000, 6000],
+    prices:[4000, 2500, 15000, 0, 10000, 8000, 14000, 9000, 7000, 11000, 12000],
     coins:Number(read("artag-coins")) || 0, owned,
     equipped:owned.includes(Number(read("artag-equipped"))) ? Number(read("artag-equipped")) : 3,
     add(n){ this.coins += n; write("artag-coins", this.coins); },
@@ -2095,8 +2112,8 @@ body.low #gl,body.low #cam{animation:lowShake .28s linear infinite}
 </div>
 <script id="shopCode">(()=>{
   const $ = id => document.getElementById(id);
-  const FILES = ["animated_assault_rifle.glb","animated_shotgun.glb","sniper_animated.glb","pistol_animated.glb","fps_ak_animated.glb","animated_rifle.glb","animated_fps_m4a4.glb"];
-  const ORDER = [3,1,0,5,4,2]; // cheapest first
+  const FILES = ["animated_assault_rifle.glb","animated_shotgun.glb","sniper_animated.glb","pistol_animated.glb","fps_ak_animated.glb","animated_rifle.glb","lmg_animated.glb","fps_smg9_animated.glb","fps_animated_smg.glb","fps_animated_carbine.glb","dual_smgs.glb"];
+  const ORDER = [3,1,0,5,4,8,7,9,10,6,2]; // cheapest first
   const ARMS = /sleeve|glove|arms|hands|shirt|gear|crosshair|shape_pose|^Material\.005$/i;
   let pick = 3, view = null, token = 0, yaw = 1.57, pitch = .15, held = null, raf = 0, side = 1, enteredAt = 0;
   const leaving = []; // weapons sliding out
@@ -2517,15 +2534,79 @@ div:has(>#suName){background:var(--dark) center/cover!important;border:8px solid
 #shop#shop #shopView{border:10px solid transparent!important;background:radial-gradient(ellipse at 50% 92%,#ffb02066,transparent 45%) padding-box,var(--dark) center/cover padding-box,var(--steel) center/cover border-box!important}
 #shop#shop #shopInfo{border:8px solid transparent!important;background:var(--dark) center/cover padding-box,var(--steel) center/cover border-box!important}
 </style><script>
-// small check line on the main page: tells whether the videos are on the server and the sounds are loaded
-addEventListener("pointerdown",()=>{try{Sound.ctx?.resume();}catch(e){}},true);
-setTimeout(async()=>{
-  const head=async f=>{try{return (await fetch(f,{method:"HEAD",cache:"no-store"})).status;}catch(e){return "X";}};
-  const a=await head("intro.mp4"), b=await head("menu.mp4");
-  const d=document.createElement("button"); d.type="button";
-  d.style.cssText="position:fixed;bottom:2px;right:2px;z-index:10004;font:11px monospace;background:#000c;color:#7f7;border:0;padding:3px 6px;direction:ltr";
-  const show=()=>{d.textContent=`intro:${a} menu:${b} sound:${Sound.ctx?.state||"off"} ${Object.keys(Sound.samples||{}).length}/${Object.keys(SFX).length}`;};
-  show(); const t=setInterval(show,1000); d.onclick=()=>{clearInterval(t);d.remove();}; document.body.append(d);
-},3000);
-</script></body>
+</script><script>
+// keeps the music going: restarts it if the phone paused or stalled it (the mute button still works in matches)
+(()=>{let last=-1, stuck=0;
+setInterval(()=>{
+  if(document.hidden||document.getElementById("introVid")) return;
+  if(!S.playing) music.muted=false;
+  if(music.paused){startMusic();return;}
+  stuck=music.currentTime===last?stuck+1:0; last=music.currentTime;
+  if(stuck>=3){stuck=0;const t=music.currentTime;music.load();music.addEventListener("loadedmetadata",()=>{music.currentTime=t;startMusic();},{once:true});}
+},1500);})();
+</script><style>
+#gate{position:absolute;inset:0;overflow:hidden}
+#gate .door{position:absolute;top:0;bottom:0;left:0;width:50.3%;background:var(--wall,#1a1613) center/cover;border-right:14px solid transparent;border-image:linear-gradient(90deg,#2b3035,#f4f6f7,#4a5157) 1;box-shadow:inset 0 0 70px #000;animation:gL .55s cubic-bezier(.6,0,1,.6) both;transition:transform .8s cubic-bezier(.7,0,.3,1)}
+#gate .door.r{left:auto;right:0;transform:scaleX(-1);animation-name:gR}
+@keyframes gL{from{transform:translateX(-100%)}} @keyframes gR{from{transform:translateX(100%) scaleX(-1)}to{transform:scaleX(-1)}}
+#gate.open .door{animation:none;transform:translateX(-102%)}#gate.open .door.r{transform:translateX(102%) scaleX(-1)}
+#gate .crest{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;animation:slam .5s .5s cubic-bezier(.2,1.6,.4,1) both;transition:opacity .35s,transform .5s}
+#gate.open .crest,#gate.open u{opacity:0;transform:scale(1.4)}
+@keyframes slam{from{opacity:0;transform:scale(2.6)}}
+#gate svg{height:34vh;filter:drop-shadow(0 6px 6px #000) drop-shadow(0 0 18px #ff8a1a)}
+#gate h1{margin:0;direction:ltr;font:400 min(9vw,62px) 'Black Ops One',Impact,sans-serif;letter-spacing:3px;background:linear-gradient(105deg,transparent 40%,#fff 50%,transparent 60%) 200% 0/250% 100% no-repeat,linear-gradient(#fff 8%,#aeb7be 42%,#4d555c 52%,#e9edf0 68%,#7b848b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #111) drop-shadow(0 4px 0 #000) drop-shadow(0 0 16px #ff7a18);animation:tShine 1.4s .9s both}
+#gate h1 b{background:linear-gradient(#fff3b0,#ffae1f 45%,#c0340c);-webkit-background-clip:text;background-clip:text;color:transparent}
+@keyframes tShine{to{background-position:-100% 0,0 0}}
+#gate em{width:min(70vw,460px);height:4px;background:linear-gradient(90deg,transparent,#ffb020,#fff6c8,#ffb020,transparent);box-shadow:0 0 16px #ff7a18}
+#gate u{position:absolute;bottom:-8px;width:4px;height:4px;border-radius:50%;background:#ffb02c;box-shadow:0 0 9px 2px #ff6a1a;animation:gEm linear infinite}
+@keyframes gEm{to{transform:translate(30px,-90vh);opacity:0}}
+/* loading bars: one seamless molten stream, no dividers */
+.ldTrack.ldTrack #fill,.ldTrack.ldTrack #introFill{background:linear-gradient(#fff8 0 18%,transparent 40%,#0005),linear-gradient(90deg,#a81d00,#ff7a18,#ffd35c,#ff7a18,#a81d00)!important;background-size:100% 100%,180px 100%!important;animation:lava 1s linear infinite!important;box-shadow:0 0 18px #ff6a1a,0 0 36px #ff3d00aa!important}
+@keyframes lava{to{background-position:0 0,180px 0}}
+/* polished steel and domed rivets */
+#shopInfo::after,#roomCode::after,.ldTrack::before,.ldTrack::after{filter:none}
+#shop#shop #shopInfo::after,#roomCode#roomCode::after{background:var(--rivet) left top/13px no-repeat,var(--rivet) right top/13px no-repeat,var(--rivet) left bottom/13px no-repeat,var(--rivet) right bottom/13px no-repeat!important}
+.ldTrack.ldTrack::before,.ldTrack.ldTrack::after{background:var(--rivet) center top 4px/12px no-repeat,var(--rivet) center bottom 4px/12px no-repeat,var(--steel) center/cover!important;filter:drop-shadow(0 3px 3px #000)}
+</style><script>(()=>{
+function steel(stops,w=480,h=200){
+  const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");
+  const g=x.createLinearGradient(0,0,w*.25,h);stops.forEach((col,i)=>g.addColorStop(i/(stops.length-1),col));x.fillStyle=g;x.fillRect(0,0,w,h);
+  for(let y=0;y<h;y++){for(let k=0;k<5;k++){x.fillStyle=Math.random()<.5?`rgba(255,255,255,${Math.random()*.09})`:`rgba(0,0,0,${Math.random()*.09})`;x.fillRect(Math.random()*w*1.4-w*.4,y,w*(.2+Math.random()*.6),1);}} // fine brushed grain
+  return `url(${c.toDataURL("image/jpeg",.94)})`;
+}
+function rivet(){
+  const c=document.createElement("canvas");c.width=c.height=48;const x=c.getContext("2d");
+  const dot=(r,fill,y=24)=>{x.fillStyle=fill;x.beginPath();x.arc(24,y,r,0,7);x.fill();};
+  dot(22,"#0009",26);
+  let g=x.createLinearGradient(6,6,42,42);g.addColorStop(0,"#2a2f33");g.addColorStop(1,"#cfd5da");dot(21,g); // countersunk ring
+  g=x.createRadialGradient(17,15,1,24,24,17);g.addColorStop(0,"#fff");g.addColorStop(.3,"#c5ccd2");g.addColorStop(.75,"#5d666d");g.addColorStop(1,"#22272b");dot(16,g); // dome
+  return `url(${c.toDataURL()})`;
+}
+const set=(n,v)=>document.documentElement.style.setProperty(n,v);
+set("--rivet",rivet());
+set("--steel",steel(["#f2f4f5","#aeb6bd","#e4e8eb","#868f97","#c9ced3"]));
+set("--dark",steel(["#4a525a","#1f2429","#343b42","#14181c"]));
+set("--wall",steel(["#3a3f44","#15181b","#2b2f33","#0c0d0f","#24282c"],640,400));
+set("--bronze",steel(["#f1d27a","#9a6c14","#d9ab3e","#6b4708"]));
+set("--red",steel(["#d8493c","#8a140c","#b02a1e","#5c0a05"]));
+})();</script><style>
+/* RPG forged-iron skin for everything drawn by code (models and picture buttons are untouched) */
+#hud .top span{display:inline-block;min-height:0;padding:3px 14px;background:var(--dark) center/cover;border:2px solid;border-image:linear-gradient(135deg,#fff1b5,#8a6110 45%,#ffd35c) 1;box-shadow:0 3px 8px #000b,inset 0 0 10px #000;font-family:'Black Ops One',Impact,sans-serif;color:#ffe9b8;text-shadow:0 2px 0 #000}
+#hud .top span:empty{display:none}
+#hud .bars .bar{height:15px;border:3px solid transparent;border-radius:3px;background:linear-gradient(#0d0a08,#261d17) padding-box,var(--steel) center/cover border-box;box-shadow:0 0 0 1px #000,0 3px 7px #000b}
+#hud #hp{background:linear-gradient(#fff6 0 20%,transparent 45%,#0007),linear-gradient(90deg,#0d5a22,#34d35f,#b6ffb0)!important;box-shadow:0 0 10px #34d35f}
+#hud #en{background:linear-gradient(#fff6 0 20%,transparent 45%,#0007),linear-gradient(90deg,#06407a,#1fb6ff,#bdf4ff)!important;box-shadow:0 0 10px #1fb6ff}
+#hud #boss{background:linear-gradient(#fff6 0 20%,transparent 45%,#0007),linear-gradient(90deg,#5a0500,#e8301a,#ffb08a)!important;box-shadow:0 0 12px #ff3d1a}
+#hud #hpText{font-family:'Black Ops One',Impact,sans-serif;color:#ffe9b8;text-shadow:0 2px 0 #000,0 0 10px #ff7a18}
+#hud .hudRound,#hud .bnav,#hud #targetBtn{border:3px solid transparent!important;background:var(--dark) center/cover padding-box,var(--steel) center/cover border-box!important;color:#ffe9b8!important;box-shadow:0 4px 8px #000b,inset 0 0 8px #000!important}
+#hud #msg:not(:empty){font-family:'Black Ops One',Impact,sans-serif;color:#ffd97a;text-shadow:0 3px 0 #000,0 0 18px #ff6a1a}
+/* menus and dialogs */
+#over{background:radial-gradient(ellipse at 50% 110%,#ff5a1a55,transparent 55%),var(--wall) center/cover!important}
+#over h1{font-family:'Black Ops One',Impact,sans-serif!important;background:linear-gradient(#fff 8%,#aeb7be 45%,#4d555c 55%,#e9edf0 72%,#7b848b);-webkit-background-clip:text;background-clip:text;color:transparent!important;text-shadow:none!important;filter:drop-shadow(0 3px 0 #000) drop-shadow(0 0 16px #ff6a1a)}
+#over p{display:table;margin:4px auto!important;padding:4px 16px;background:var(--dark) center/cover;border:2px solid #c9962e;color:#ffe9b8}
+#over p:empty{display:none}
+#roomCode#roomCode,#exitAsk .plate{border:8px solid transparent!important;border-image:linear-gradient(135deg,#fff1b5,#6b4a12 30%,#d9a63a 55%,#4a3008 80%,#ffe9a3) 8!important;box-shadow:0 14px 34px #000d,inset 0 0 30px #000!important;clip-path:none!important}
+#exitAsk .plate{background:var(--dark) center/cover!important;padding:0!important}
+</style>
+</body>
 </html>
