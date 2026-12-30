@@ -451,11 +451,11 @@ const WEAPONS = [ // rate ms, mag size, reload s, box = hit area in PvP
   {name:"Pistol", rate:220, dmg:2,   mag:12, load:1.2, box:.05, boom:2600, len:.14, art:""},
   {name:"AK-74",  rate:100, dmg:1.5, mag:30, load:2.4, box:.06, boom:2200, len:.16, auto:true, art:""},
   {name:"Rifle",   rate:100, dmg:1.3, mag:30, load:5.6, box:.06, boom:2400, len:.15, auto:true, art:""},
-{name:"LMG", rate:110, dmg:1.4, mag:100, load:6, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"SMG9", rate:75, dmg:0.8, mag:30, load:1.8, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"SMG", rate:85, dmg:0.9, mag:30, load:3.7, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"Carbine", rate:130, dmg:1.5, mag:30, load:7, box:.06, boom:2400, len:.14, auto:true, art:""},
-{name:"Dual SMGs", rate:60, dmg:0.9, mag:60, load:4, box:.06, boom:2400, len:.14, auto:true, art:""}
+{name:"LMG", rate:110, dmg:1.4, mag:100, load:15.6, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"SMG9", rate:75, dmg:0.8, mag:30, load:7.4, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"SMG", rate:85, dmg:0.9, mag:30, load:7.8, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"Carbine", rate:130, dmg:1.5, mag:30, load:7.4, box:.06, boom:2400, len:.14, auto:true, art:""},
+{name:"Dual SMGs", rate:60, dmg:0.9, mag:60, load:4.1, box:.06, boom:2400, len:.14, auto:true, art:""}
 ];
 let S, enemies = [], bursts = [];
 const freshState = () => ({playing:false, hp:200, ammo:WEAPONS.map(w=>w.mag), score:0, wave:0, weapon:0,
@@ -1002,15 +1002,15 @@ load("fps_ak_animated.glb", g => addRig(4, g, .01, [.09,-.22,-.09],
 load("sniper_animated.glb", g => addRig(2, g, .01, [.09,-.22,-.09],
   {Take:["allanims",182,201], Shoot:["allanims",18,44], Reload:["allanims",52,146], Idle:["allanims",0,2]}));
 load("lmg_animated.glb", g => addRig(6, g, 1, [.09,-.22,-.09],
-  {Take:["allanims",0,50], Reload:["allanims",54,360], Idle:["allanims",51,53]}));
+  {Take:["allanims",0,50], Reload:["allanims"], Idle:["allanims",51,53]}));
 load("fps_smg9_animated.glb", g => addRig(7, g, 0.01, [.09,-.22,-.09],
-  {Take:["allanims",0,43], Shoot:["allanims",47,61], Reload:["allanims",65,115], Idle:["allanims",44,46]}));
+  {Take:["allanims",0,43], Shoot:["allanims",47,61], Reload:["allanims"], Idle:["allanims",44,46]}));
 load("fps_animated_smg.glb", g => addRig(8, g, 0.01, [.09,-.22,-.09],
-  {Take:["allanims",0,58], Reload:["allanims",64,176], Idle:["allanims",180,185]}));
+  {Take:["allanims",0,58], Reload:["allanims"], Idle:["allanims",180,185]}));
 load("fps_animated_carbine.glb", g => addRig(9, g, 1, [.09,-.22,-.09],
-  {Reload:["allanims",10,222], Idle:["allanims",0,2]}));
+  {Reload:["allanims"], Idle:["allanims",0,2]}));
 load("dual_smgs.glb", g => addRig(10, g, 0.01, [0,-.2,-.09],
-  {Reload:["allanimations",0,123], Idle:["allanimations",0,2]}));
+  {Reload:["allanimations"], Idle:["allanimations",0,2]}));
 $("go").disabled = true; // until the drone is ready
 load("sci-fi_flying_drone_robot__futuristic_drone.glb", g => { droneModel = mergeByMaterial(g.scene); $("go").disabled = false; });
 
@@ -1683,9 +1683,9 @@ function setScope(on){
   $("scope").textContent = z > 1 ? "Scope " + z + "x" : "Scope";
   camera.zoom = z; camera.updateProjectionMatrix();
   $("cam").style.transform = on ? `scale(${z})` : "";
-  $("scopeView").style.display = z > 2 || (z === 2 && (!rigs[S.weapon] || S.weapon === 2)) ? "block" : "none";
+  $("scopeView").style.display = z >= 2 ? "block" : "none";
   rigs.forEach((r, i) => { if (r) r.model.visible = i === S.weapon; });
-  gun.visible = z <= 2 && !!rigs[S.weapon] && !(z === 2 && S.weapon === 2);
+  gun.visible = z < 2 && !!rigs[S.weapon];
   $("gun").style.display = on || gun.visible ? "none" : "";
   $("scope").style.visibility = S.weapon === 1 ? "hidden" : "";
 }
@@ -2608,5 +2608,33 @@ set("--red",steel(["#d8493c","#8a140c","#b02a1e","#5c0a05"]));
 #roomCode#roomCode,#exitAsk .plate{border:8px solid transparent!important;border-image:linear-gradient(135deg,#fff1b5,#6b4a12 30%,#d9a63a 55%,#4a3008 80%,#ffe9a3) 8!important;box-shadow:0 14px 34px #000d,inset 0 0 30px #000!important;clip-path:none!important}
 #exitAsk .plate{background:var(--dark) center/cover!important;padding:0!important}
 </style>
-</body>
+<script>// Weapon and explosion sounds play through the phone's media player (the same one the music uses, which works
+// on the device). Each recording is decoded once, brought to full loudness and kept as a small WAV.
+(()=>{
+const pool={}, turn={}, web=Sound.play;
+function wav(buf){
+  const ch=buf.numberOfChannels, n=buf.length, data=[...Array(ch)].map((_,c)=>buf.getChannelData(c));
+  let peak=.001; for(const d of data) for(const v of d) peak=Math.max(peak,Math.abs(v));
+  const view=new DataView(new ArrayBuffer(44+n*ch*2)), str=(o,s)=>[...s].forEach((c,i)=>view.setUint8(o+i,c.charCodeAt(0)));
+  str(0,"RIFF");view.setUint32(4,36+n*ch*2,true);str(8,"WAVEfmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,ch,true);
+  view.setUint32(24,buf.sampleRate,true);view.setUint32(28,buf.sampleRate*ch*2,true);view.setUint16(32,ch*2,true);view.setUint16(34,16,true);str(36,"data");view.setUint32(40,n*ch*2,true);
+  let o=44; for(let i=0;i<n;i++) for(let c=0;c<ch;c++,o+=2) view.setInt16(o,data[c][i]/peak*32000,true);
+  return URL.createObjectURL(new Blob([view],{type:"audio/wav"}));
+}
+(async()=>{
+  for(const k in SFX){ try{
+    const b=await new OfflineAudioContext(1,1,44100).decodeAudioData(Uint8Array.from(atob(SFX[k]),x=>x.charCodeAt(0)).buffer);
+    const url=wav(b); turn[k]=0; pool[k]=[...Array(k==="casing"?2:5)].map(()=>{const a=new Audio(url);a.preload="auto";return a;});
+  }catch(e){} }
+})();
+Sound.play=function(name,vol=1,delay=0,cut=0){
+  const p=pool[name]; if(!p) return web.call(this,name,vol,delay,cut);
+  const a=p[turn[name]++%p.length]; clearTimeout(a.wait); clearTimeout(a.end);
+  const start=()=>{a.currentTime=0;a.volume=Math.max(0,Math.min(1,vol));a.play().catch(()=>web.call(this,name,vol,0,cut));if(cut)a.end=setTimeout(()=>a.pause(),cut*1000);};
+  if(delay>0) a.wait=setTimeout(start,delay*1000); else start();
+  return {stop(){clearTimeout(a.wait);clearTimeout(a.end);a.pause();}};
+};
+window.sfxReady=()=>Object.keys(pool).length;
+})();
+</script></body>
 </html>
