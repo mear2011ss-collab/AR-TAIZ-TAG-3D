@@ -231,7 +231,7 @@ const AIM_CFG = {
   assistMax: 1.3,       // hitbox never grows more than this
   assistPerRad: .25,    // growth per rad/s of target speed
   headScale: 1.5, bodyScale: 1, phoneScale: 1,
-  detectMinMs: 150, detectMaxMs: 400,
+  detectMinMs: 50, detectMaxMs: 400,
   darkLevel: 35         // average brightness 0..255 below which detections are trusted less
 };
 
@@ -396,14 +396,14 @@ function toDetections(poses = [], objects = [], src = {x:0, y:0, scale:1}){
 function startDetectionLoop({video, sensor, tracker, detect, active}, cfg = AIM_CFG){
   const small = document.createElement("canvas"); small.width = 32; small.height = 18;
   const sctx = small.getContext("2d", {willReadFrequently:true});
-  const frame = document.createElement("canvas"); frame.width = 384;
+  const frame = document.createElement("canvas"); frame.width = 768;
   const fctx = frame.getContext("2d");
   let stopped = false, cost = 150;
   (async function loop(){
     if (stopped) return;
     if (active() && video.videoWidth && !document.hidden){
       const started = performance.now(), taken = started - cfg.videoLagMs, q = sensor.at(taken);
-      frame.height = Math.round(384*video.videoHeight/video.videoWidth);
+      frame.height = Math.round(768*video.videoHeight/video.videoWidth);
       fctx.drawImage(video, 0, 0, frame.width, frame.height);
       sctx.drawImage(frame, 0, 0, 32, 18);
       const px = sctx.getImageData(0, 0, 32, 18).data;
@@ -460,7 +460,7 @@ const Net = {
     this.close();
     setup();
     this.host = host; this.code = code; this.me = 0; this.kind = host ? this.want : "pvp";
-    const peer = this.peer = host ? new Peer("artag-" + code) : new Peer();
+    const peer = this.peer = host ? new Peer("artag-" + code, {"config": {"iceServers": [{"urls": "stun:stun.relay.metered.ca:80"}, {"urls": ["turn:global.relay.metered.ca:80", "turn:global.relay.metered.ca:80?transport=tcp", "turn:global.relay.metered.ca:443", "turns:global.relay.metered.ca:443?transport=tcp"], "username": "0cae26a820823d9f7d7e004d", "credential": "nBn7ZDyTjJV8NXYt"}]}}) : new Peer({"config": {"iceServers": [{"urls": "stun:stun.relay.metered.ca:80"}, {"urls": ["turn:global.relay.metered.ca:80", "turn:global.relay.metered.ca:80?transport=tcp", "turn:global.relay.metered.ca:443", "turns:global.relay.metered.ca:443?transport=tcp"], "username": "0cae26a820823d9f7d7e004d", "credential": "nBn7ZDyTjJV8NXYt"}]}});
     peer.on("error", e => {
       if (host && e.type === "unavailable-id") return this.open(true); // code already taken: pick another
       this.close(); problem("خطأ في الاتصال: " + e.type);
@@ -591,18 +591,19 @@ const addScript = src => new Promise((ok, no) => {
 });
 async function loadDetector(){ // downloaded only when playing 1v1
   // a sharper camera picture helps with far players
-  $("cam").srcObject?.getVideoTracks()[0].applyConstraints({width:{ideal:1920}, height:{ideal:1080}}).catch(()=>{});
+  $("cam").srcObject?.getVideoTracks()[0].applyConstraints({width:{ideal:(navigator.deviceMemory||8)<=4?1280:1920}, height:{ideal:(navigator.deviceMemory||8)<=4?720:1080}}).catch(()=>{});
   if (detector || detLoading) return;
   detLoading = true;
   try {
-    await addScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js");
-    await addScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/body-pix@2.2.1/dist/body-pix.min.js");
-    detector = await bodyPix.load({architecture:"MobileNetV1", outputStride:16, multiplier:.75, quantBytes:2});
+    await addScript("libs/tf.min.js");
+    await addScript("libs/body-pix.min.js");
+    detector = await bodyPix.load({architecture:"MobileNetV1", outputStride:16, multiplier:.75, quantBytes:2, modelUrl:"libs/body/model-stride16.json"});
+    try { moveNet = await tf.loadGraphModel("libs/movenet/model.json"); } catch(e) { console.warn(e); }
     track();
     banner("كاشف الأشخاص جاهز");
     try { // second model: finds the opponent's phone
-      await addScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2/dist/coco-ssd.min.js");
-      phones = await cocoSsd.load({base:"mobilenet_v2"});
+      await addScript("libs/coco-ssd.min.js");
+      phones = await cocoSsd.load({base:"mobilenet_v2", modelUrl:"libs/phone/model.json"});
       banner("كاشف الهاتف جاهز");
     } catch(e) { problem("تعذّر تحميل كاشف الهاتف، سيعمل كشف الأشخاص فقط."); }
   } catch(e) { problem("تعذّر تحميل كاشف الأشخاص. تأكد من الإنترنت."); }
@@ -650,9 +651,32 @@ function track(){ // follows people and phones all through a fight
   tracking = Targeting.startDetectionLoop({video:$("cam"), sensor:aimSensor, tracker,
     active:() => S.playing && pvp && !!detector && !detBusy,
     detect:async frame => ({
-      poses:(await detector.segmentPerson(frame, {internalResolution:"medium", segmentationThreshold:.5})).allPoses,
-      objects:phones && ++round % 2 === 0 ? await phones.detect(frame, 6, .35) : [] // phones every other round
+      poses:moveNet ? await fastPoses(frame) : (await detector.segmentPerson(frame, {internalResolution:"medium", segmentationThreshold:.5})).allPoses,
+      objects:phones && ++round % (moveNet ? 8 : 2) === 0 ? await phones.detect(frame, 6, .35) : [] // phones every other round
     })});
+}
+let moveNet = null;
+const PARTS = "nose leftEye rightEye leftEar rightEar leftShoulder rightShoulder leftElbow rightElbow leftWrist rightWrist leftHip rightHip leftKnee rightKnee leftAnkle rightAnkle".split(" ");
+async function movePass(frame, part){ /*farzoom*/ // part: 1 = whole picture, .45 = zoomed middle
+  const W = Math.round(frame.width*part), H = Math.round(frame.height*part);
+  const left = Math.floor((frame.width-W)/2), top = Math.floor((frame.height-H)/2);
+  const w = 416, h = Math.max(32, Math.round(w*H/W/32)*32);
+  const input = tf.tidy(() => tf.image.resizeBilinear(tf.browser.fromPixels(frame).slice([top,left,0],[H,W,3]), [h,w]).toInt().expandDims(0));
+  const out = await moveNet.executeAsync(input), d = await out.data();
+  input.dispose(); out.dispose();
+  const poses = [];
+  for (let i = 0; i < 6; i++){
+    const o = i*56, score = d[o+55];
+    if (score < (part < 1 ? .2 : .25)) continue;
+    poses.push({score, mid:left + (d[o+52]+d[o+54])/2*W, keypoints:PARTS.map((name, j) => ({part:name, score:d[o+j*3+2],
+      position:{x:left + d[o+j*3+1]*W, y:top + d[o+j*3]*H}}))});
+  }
+  return poses;
+}
+async function fastPoses(frame){
+  const near = await movePass(frame, 1), inMiddle = p => Math.abs(p.mid - frame.width/2) < frame.width*.15;
+  if (near.some(inMiddle)) return near;
+  return near.concat((await movePass(frame, .45)).filter(inMiddle));
 }
 function scoreHit(w, dmg, head){
   const to = Net.target(); // chosen with the target button: the camera can't tell players apart
@@ -793,7 +817,7 @@ startMusic();
 
 /* ========== RENDERING ========== */
 const renderer = new THREE.WebGLRenderer({canvas:$("gl"), alpha:true, antialias:true});
-renderer.setPixelRatio(devicePixelRatio); // full screen resolution
+renderer.setPixelRatio(Math.min(devicePixelRatio, (navigator.deviceMemory||8)<=4?1.5:2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, .1, 60);
 function resize(){
@@ -2195,7 +2219,7 @@ body.low #gl,body.low #cam{animation:lowShake .28s linear infinite}
   // ----- 3D view: the real model without the arms, turned by finger -----
   function init(){
     const renderer = new THREE.WebGLRenderer({canvas:$("shopCanvas"), alpha:true, antialias:true});
-    renderer.setPixelRatio(devicePixelRatio);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, (navigator.deviceMemory||8)<=4?1.5:2));
     renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(35, 1, .01, 50);
     scene.environment = new THREE.PMREMGenerator(renderer).fromScene(room, .04).texture;
@@ -2241,7 +2265,7 @@ body.low #gl,body.low #cam{animation:lowShake .28s linear infinite}
         const size = box.getSize(new THREE.Vector3()), holder = new THREE.Group();
         model.position.sub(box.getCenter(new THREE.Vector3()));
         holder.add(model); holder.scale.setScalar(2.1 / Math.max(size.x, size.y, size.z));
-        view.pivot.add(holder); $("shopNote").textContent = ""; enteredAt = performance.now();
+        model.traverse(o=>{if(o.isMesh){const f=m=>new THREE.MeshToonMaterial({map:m.map,color:m.color,skinning:!!o.isSkinnedMesh});o.material=Array.isArray(o.material)?o.material.map(f):f(o.material)}}); view.pivot.add(holder); $("shopNote").textContent = ""; enteredAt = performance.now();
       } catch(e) { fail(); }
     }, fail)).catch(fail);
   }
@@ -2365,7 +2389,7 @@ const sp=spawnDrone; spawnDrone=boss=>{
   sp(boss); const e=enemies[enemies.length-1], r=Math.random();
   if(!e||boss||S.wave<2) return;
   if(r<.2){e.speed*=1.8;e.hp=e.max=Math.max(1,Math.ceil(e.max/2));e.mesh.scale.setScalar(.7);}
-  else if(r<.35){e.hp=e.max=e.max*3;e.mesh.add(new THREE.Mesh(new THREE.SphereGeometry(.55,10,8),new THREE.MeshBasicMaterial({color:0x40e0ff,wireframe:true,transparent:true,opacity:.35})));}
+  else if(r<.35){}
 };
 // ---- betting ----
 function settle(win){ // win: 0 host, 1 friend, -1 draw
@@ -2706,5 +2730,148 @@ window.sfxReady=()=>Object.keys(pool).length;
 #hud #swap{top:calc(8px + env(safe-area-inset-top))}
 #hud #exitBtn,#hud #muteBtn{top:calc(18px + env(safe-area-inset-top))!important}
 </style>
-</body>
+<script>/*sfxfix*/(()=>{
+const R=44100, made={}, hum=new Audio(); hum.loop=true;
+const render=async(d,build)=>{const c=new OfflineAudioContext(1,Math.ceil(d*R),R);build(c);
+  const s=(await c.startRendering()).getChannelData(0), v=new DataView(new ArrayBuffer(44+s.length*2));
+  const t=(o,x)=>[...x].forEach((ch,i)=>v.setUint8(o+i,ch.charCodeAt(0)));
+  t(0,"RIFF");v.setUint32(4,36+s.length*2,true);t(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,R,true);v.setUint32(28,R*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);t(36,"data");v.setUint32(40,s.length*2,true);
+  s.forEach((x,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32000,true));
+  return URL.createObjectURL(new Blob([v],{type:"audio/wav"}));};
+const fire=(key,d,build,vol,delay)=>{const m=made[key]||(made[key]={i:0,p:render(d,build).then(u=>[0,1,2].map(()=>new Audio(u)))});
+  setTimeout(()=>m.p.then(p=>{const a=p[m.i++%3];a.volume=Math.max(0,Math.min(1,vol));a.currentTime=0;a.play().catch(()=>{});}),delay*1000);};
+const fade=(c,d)=>{const g=c.createGain();g.gain.setValueAtTime(1,0);g.gain.exponentialRampToValueAtTime(.001,d);g.connect(c.destination);return g;};
+Sound.noise=(freq,len,vol,delay=0,type="lowpass")=>fire("n"+[freq,len,type],len,c=>{
+  const b=c.createBuffer(1,Math.ceil(len*R),R),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;
+  const n=c.createBufferSource(),f=c.createBiquadFilter();n.buffer=b;f.type=type;f.frequency.value=freq;n.connect(f).connect(fade(c,len));n.start();},vol,delay);
+Sound.tone=(from,to,d,type="square",vol=.08)=>fire("t"+[from,to,d,type],d,c=>{
+  const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(from,0);o.frequency.exponentialRampToValueAtTime(to,d);
+  o.connect(fade(c,d));o.start();},vol,0);
+Sound.casing=(delay=0)=>Sound.play("casing",.8,delay);
+render(10,c=>{const g=c.createGain(),f=c.createBiquadFilter();g.gain.value=.33;f.frequency.value=1400;
+  for(const hz of[178,189,357]){const o=c.createOscillator();o.type="sawtooth";o.frequency.value=hz;o.connect(f);o.start();}
+  f.connect(g).connect(c.destination);}).then(u=>hum.src=u);
+Sound.hum=vol=>{Sound.motor=true;const v=Math.min(.75,vol*9);
+  if(v<.005||document.hidden)return hum.pause();hum.volume=v;if(hum.paused&&hum.src)hum.play().catch(()=>{});};
+document.addEventListener("visibilitychange",()=>document.hidden&&hum.pause());
+})();</script>
+<script>/*btnsound*/Sound.click=()=>{};
+addEventListener("click",e=>{const b=e.target.closest("button");
+if(!b||b.id==="fire"||b.closest("#hud"))return;
+Sound.tone(1200,600,.08,"square",.3);},true);</script>
+<script>/*aimbuzz*/(()=>{let last=0;
+setInterval(()=>{const x=document.getElementById("cross");
+ const on=S?.playing&&pvp&&sensor&&tracker.resolveShot(camera.quaternion,performance.now(),.01);
+ if(x)x.style.filter=on?"drop-shadow(0 0 8px red) drop-shadow(0 0 4px red)":"";
+ if(on&&Date.now()-last>450){last=Date.now();navigator.vibrate&&navigator.vibrate(60);}},100);
+})();</script>
+<style>/*rgb3d*/
+@font-face{font-family:"TOON";src:url(libs/fonts/ten.woff2);unicode-range:U+0000-024F}
+@font-face{font-family:"TOON";src:url(libs/fonts/tar.woff2);unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FEFF}
+@keyframes tzrgb{0%,100%{color:#ff3b5c}20%{color:#ffd21e}40%{color:#5dff6a}60%{color:#22e6ff}80%{color:#d678ff}}
+h1,h2,h3,h1 em,#roomNum,#roomMe,#hud .top span,#hud #hpText,#hud #msg:not(:empty),#shop header,button{
+ font-family:"TOON",system-ui,sans-serif!important;letter-spacing:.5px}
+h1,h1 em,h2,#roomNum,#hud .top span,#hud #hpText,#hud #msg:not(:empty),#shop header{
+ animation:tzrgb 5s linear infinite;background-clip:border-box!important;-webkit-text-fill-color:currentColor!important;
+ text-shadow:1px 0px 0 #fff,-1px 0px 0 #fff,0px 1px 0 #fff,0px -1px 0 #fff,1px 1px 0 #fff,-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,3px 0px 0 #140a28,-3px 0px 0 #140a28,0px 3px 0 #140a28,0px -3px 0 #140a28,3px 3px 0 #140a28,-3px -3px 0 #140a28,3px -3px 0 #140a28,-3px 3px 0 #140a28,0 5px 0 #140a28,0 8px 0 #140a28,0 12px 10px #000a!important}
+h1,#over h1{background:none!important}
+h1 em{animation-delay:-2s}
+h1,h2{transform:rotate(-2deg)}
+</style>
+<style>/*toonall*/
+@font-face{font-family:"TOON";src:url(libs/fonts/ten.woff2);unicode-range:U+0000-024F}
+@font-face{font-family:"TOON";src:url(libs/fonts/tar.woff2);unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FEFF}
+body *,body *::before,body *::after{font-family:"TOON",system-ui,sans-serif!important}
+</style>
+<style id="skin2">.skv{position:fixed;inset:0;background-size:100% 100%;z-index:5;display:none}
+#start>:not(.skv){visibility:hidden}
+.skh,.skc,#intro .skgo{position:absolute!important;background:none!important;border:0!important;padding:0!important}
+.skh{border-radius:14px}.skh:focus-visible{outline:3px solid #ffd23a}
+.skc{position:absolute;text-align:center;font:800 7vh system-ui;color:#ffd23a;border-radius:14px}
+.skc:focus,.skc:not(:placeholder-shown){background:#102a5cf5!important}
+.skd{position:absolute;background-size:100% 100%;animation:skb 3s ease-in-out infinite alternate;pointer-events:none}
+@keyframes skb{from{translate:0 -7px;rotate:-2deg}to{translate:0 9px;rotate:2deg}}
+.skf{position:absolute;top:76%;width:9%;height:24%;border-radius:50%;background:radial-gradient(#fff,#ffb020 35%,#ff4d0000 70%);mix-blend-mode:screen;transform-origin:top;animation:skfl .12s infinite alternate}
+@keyframes skfl{to{transform:scaleY(1.7);opacity:.6}}
+.skp{position:absolute;background:#1d5682;border-radius:10px;direction:rtl;color:#fff;font:700 3.2vh system-ui;display:flex;flex-direction:column;justify-content:center;gap:1vh;padding:0 3%}
+.skp i,.skl i{display:block;height:2vh;background:#0b1a30;border:1px solid #9ec5e8;border-radius:9px;overflow:hidden}.skp u,.skl u{display:block;height:100%;background:linear-gradient(90deg,#ff6a1a,#ffc233)}.skp .c{color:#ffd23a}
+#intro{background-size:100% 100%!important}#intro>div:not(.skl),#intro>img{visibility:hidden}
+#intro .skgo{left:36.8%!important;top:75.8%;bottom:auto!important;width:26.2%!important;height:18%;transform:none!important}
+.skl{position:absolute;left:22.9%;width:54%;top:79%;height:16%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:1.5vh;padding:1vh;background:#1b2433;border:3px solid #aeb8c4;border-radius:10px;text-align:center;direction:rtl;color:#fff;font:700 3.5vh system-ui}.skl[hidden]{display:none}
+.skr{position:fixed;z-index:200000;width:16px;height:16px;margin:-8px;border:3px solid #ffd23a;border-radius:50%;pointer-events:none;animation:skr .45s forwards}@keyframes skr{to{scale:6;opacity:0}}
+/* popups and other screens */
+#exitAsk .plate,#roomCode,.screen:not(#start):not(#loading),#force{background:radial-gradient(#1d3f73,#0b1730)!important;border:4px solid #f0b42c!important;box-shadow:inset 0 0 0 3px #38c6e8,0 0 20px #000a!important;border-radius:18px!important;clip-path:none!important}
+#exitAsk .inner{background:none!important}
+#exitAsk button,#roomCode button,.screen:not(#start) button{background:linear-gradient(#3fa9e0,#1c4f9c)!important;border:3px solid #cfe8ff!important;border-radius:12px!important;color:#fff!important;clip-path:none!important}
+#exitYes{background:linear-gradient(#e8555a,#9c1c28)!important}
+/* battle buttons */
+#hud #fire{background:url(ui/fire.png) center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}#hud #fire>*,#hud #fire::before,#hud #fire::after{opacity:0}
+#hud #reload{background:url(ui/reload.png) center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}#hud #reload>*,#hud #reload::before,#hud #reload::after{opacity:0}
+#hud #scope{background:url(ui/scope.png) center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}#hud #scope>*,#hud #scope::before,#hud #scope::after{opacity:0}
+#hud #therm{background:url(ui/therm.png) center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}#hud #therm>*,#hud #therm::before,#hud #therm::after{opacity:0}
+#hud #bombBtn{background:url(ui/bombBtn.png) center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}#hud #bombBtn>*,#hud #bombBtn::before,#hud #bombBtn::after{opacity:0}
+#hud #muteBtn{background:url(ui/muteBtn.png) center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}#hud #muteBtn>*,#hud #muteBtn::before,#hud #muteBtn::after{opacity:0}
+#hud #exitBtn{background:url(ui/exitBtn.png) center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}#hud #exitBtn>*,#hud #exitBtn::before,#hud #exitBtn::after{opacity:0}
+#start .sx,#shop .sx{position:absolute;box-sizing:border-box;margin:0;padding:0;border:0;background:none;color:#fff;font:800 3.6vh system-ui;display:block}
+.sx.t{display:flex!important;align-items:center;justify-content:center;direction:rtl}.sx.r{justify-content:flex-start!important}.sx.sm{font-size:3vh!important}.sx.gold{color:#ffd23a!important}.sx.dark{color:#5a3200!important;font-size:6vh!important}
+.sx u{display:block;height:100%;background:linear-gradient(#ffd45a,#ff7a1a);border-radius:9px}.sx.bar.on{background:#10233c!important;border-radius:9px}
+#shop#shop#shop{background:url(ui/shop.jpg) center/100% 100%!important}
+#shop>header,#shopBody>#shopList,#shopBody>#shopInfo,#shop #shopNote{visibility:hidden}
+#shop>div.sx{left:0;top:0;z-index:3}
+#shop #shopView{position:absolute!important;left:32%!important;top:20.1%!important;width:39.9%!important;height:74.4%!important;background:url(ui/stage.jpg) center/100% 100%!important;border:0!important;box-shadow:none!important;z-index:2}
+#shopView::before,#shopView::after{display:none!important}#shopCanvas{width:100%!important;height:100%!important}
+#shop .sx.big{font-size:8vh;color:#ffc233}#shop .sx.plate{background:#2d5a8c;border-radius:8px}
+#shop .sx.green{background:linear-gradient(#6ed04a,#2e8a23);border-radius:14px;font-size:5vh}
+#shop .sx.row{display:flex;justify-content:space-between;align-items:center;padding:0 1.6%;background-size:100% 100%;font-size:4.6vh}.row i{font-style:normal;color:#ffd23a;direction:rtl}
+#loading{background:url(ui/load.jpg) center/100% 100%!important}#loading>*{visibility:hidden}
+#loading #fill,#loading #pct{visibility:visible;position:fixed!important;margin:0!important}
+#loading #fill{left:25.8%;top:82.2%;height:3.9%;max-width:48.4%;background:linear-gradient(90deg,#ff5a14,#ffb63a)!important;transform-origin:left}
+#loading #pct{left:0;right:0;top:88.5%;text-align:center;color:#fff!important;font:800 4.5vh system-ui!important;direction:rtl}
+#intro .skl{left:25.8%;width:48.4%;top:82.2%;height:3.9%;padding:0;border:0;background:none;display:block}#intro .skl i{height:100%;border:0;background:none;margin-bottom:2.4%}
+#hud #swap{background:url(ui/swap.png) center/100% 100%!important;border:0!important;box-shadow:none!important;clip-path:none!important;color:#fff!important}
+#swap::before,#swap::after{display:none!important}
+#hud #bPrev,#hud #bNext{background:center/contain no-repeat!important;border:0!important;box-shadow:none!important;color:transparent!important;clip-path:none!important}
+#hud #bPrev{background-image:url(ui/bPrev.png)!important}#hud #bNext{background-image:url(ui/bNext.png)!important}
+#intro .skl[hidden]{display:none!important}#shop .sx.row,#shop .sx.t{direction:ltr}#shop .row i{direction:rtl}
+</style><script>(()=>{const $=i=>document.getElementById(i),D={"main": [[628, 165, 130, 125], [712, 290, 160, 225]], "friends": [[55, 130, 365, 240], [895, 130, 350, 245], [185, 475, 245, 185], [370, 380, 150, 110], [1110, 565, 140, 120]], "modes": [[55, 115, 370, 285], [960, 120, 380, 275], [165, 420, 290, 205], [400, 305, 125, 115], [1145, 495, 210, 160]]};
+const add=(p,cls,css='')=>{const e=document.createElement('div');e.className=cls;e.style.cssText=css;p.append(e);return e};
+const box=(e,x,y,w,h,W,H)=>Object.assign(e.style,{left:x/W*100+'%',top:y/H*100+'%',width:w/W*100+'%',height:h/H*100+'%'});
+const st=$('start'),V={};
+const spec={main:[1344,756,[['bots',868,163,396,110],['train',868,290,396,116],['friends',868,419,396,112],['shopBtn',868,558,396,108]]],
+friends:[1344,756,[['host',490,184,396,115],['join',490,462,396,112],['back',624,590,136,52]]],
+modes:[1454,672,[['pickCoop',530,80,442,130],['pickDuel',530,230,442,132],['pickFour',530,380,442,132],['back',674,535,155,58]]]};
+for(const k in spec){const[W,H,B]=spec[k],v=V[k]=add(st,'skv');v.style.backgroundImage=`url(ui/${k}.jpg)`;
+ D[k].forEach(([x,y,w,h],j)=>{const d=add(v,'skd');box(d,x,y,w,h,W,H);d.style.animationDelay=-j*.7+'s';d.style.backgroundImage=`url(ui/${k}${j}.png)`;add(d,'skf','left:24%');add(d,'skf','left:68%')});
+ for(const[id,x,y,w,h]of B){const b=document.createElement('button');b.type='button';b.className='skh';b.setAttribute('aria-label',id);box(b,x,y,w,h,W,H);b.onclick=()=>$(id)?.click();v.append(b)}}
+const code=$('code'),mine=document.createElement('input');mine.className='skc';mine.inputMode='numeric';mine.placeholder=' ';mine.setAttribute('aria-label','رمز الغرفة');box(mine,492,318,396,115,1344,756);mine.oninput=()=>{code.value=mine.value;code.dispatchEvent(new Event('input'))};V.friends.append(mine);
+const card=add(V.main,'skp');box(card,120,300,525,170,1344,756);
+const intro=$('intro'),go=intro.querySelector('button'),ld=$('introLoad');intro.append(go,ld);go.classList.add('skgo');
+const bar=add(intro,'skl');
+setInterval(()=>{const m=$('pickMode').style.display==='flex'?'modes':st.classList.contains('friends')?'friends':'main';for(const k in V)V[k].style.display=k===m?'block':'none';
+ const t=id=>$(id)?.textContent||'';const h=`<b>${t('pName').replace(/</g,'&lt;')}</b><span>المستوى ${t('pLevel')}</span><i><u style="width:${$('pXp')?.style.width||0}"></u></i><small>${t('pXpText')}</small><b class="c" dir="ltr">${t('pCoins')}</b>`;if(card.h!==h)card.innerHTML=card.h=h;
+ if(intro.isConnected){const ready=go.style.visibility!=='hidden';intro.style.backgroundImage=`url(ui/${ready?'start':'load'}.jpg)`;bar.hidden=ready;bar.innerHTML=`<i><u style="width:${$('introFill')?.style.width||0}"></u></i>${t('introPct')}`}},200);
+addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b||b.closest('#hud'))return;b.animate([{scale:1},{scale:.93,filter:'brightness(1.5)'},{scale:1}],220);
+ const r=add(document.body,'skr',`left:${e.clientX}px;top:${e.clientY}px`);setTimeout(()=>r.remove(),450)},true);
+})();
+(()=>{const $=i=>document.getElementById(i),W=1454,H=672;
+const el=(p,c,x,y,w,h,t='div')=>{const e=document.createElement(t);e.className=c;Object.assign(e.style,{left:x/W*100+'%',top:y/H*100+'%',width:w/W*100+'%',height:h/H*100+'%'});p.append(e);return e};
+const set=(e,h)=>{if(e.h!==h)e.innerHTML=e.h=h};
+const shop=$('shop'),view=$('shopView');if(!shop)return;const ui=el(shop,'sx',0,0,W,H);shop.append(view);
+const money=el(ui,'sx t',72,38,112,36),name=el(ui,'sx t big',92,135,292,66),buy=el(ui,'sx t',112,478,250,128,'button');buy.onclick=()=>$('shopBuy').click();
+el(ui,'sx',1352,18,84,84,'button').onclick=()=>$('shopClose').click();
+const bars=[['stPow',262],['stRate',343],['stMag',424]].map(([id,y])=>[id,el(ui,'sx bar',108,y,258,18)]);
+const rows=[108,201,286,371,458,543].map((y,i)=>{const r=el(ui,'sx row',1101,y,332,68,'button');r.onclick=()=>$('shopList').children[i]?.click();return r});
+const card=document.querySelector('.skp'),main=card.parentNode;card.remove();
+const cw=(c,x,y,w,h)=>{const e=el(main,'sx '+c,0,0,0,0);Object.assign(e.style,{left:x/1344*100+'%',top:y/756*100+'%',width:w/1344*100+'%',height:h/756*100+'%'});return e};
+const pn=cw('t r',250,330,272,38),bar=cw('bar',136,379,384,14),xp=cw('t r sm',135,405,386,26),co=cw('t r gold',400,438,122,30),lv=cw('t dark',555,388,56,46);
+const t=i=>($(i)?.textContent||'').replace(/</g,'&lt;'),fill=i=>`<u style="width:${$(i)?.style.width||0}"></u>`;
+setInterval(()=>{set(pn,t('pName'));set(bar,fill('pXp'));set(xp,t('pXpText'));set(co,t('pCoins'));set(lv,t('pLevel'));
+ if(shop.style.display!=='flex')return;const L=[...$('shopList').children],ak=t('shopName')==='AK-74';
+ view.style.display=ak?'none':'block';set(money,t('shopMoney'));set(name,ak?'':t('shopName'));name.classList.toggle('plate',!ak);
+ bars.forEach(([id,b])=>{set(b,ak?'':fill(id));b.classList.toggle('on',!ak)});
+ const label=t('shopBuy'),asPic=ak&&label.includes('10000');set(buy,asPic?'':label);buy.classList.toggle('green',!asPic);
+ rows.forEach((r,i)=>{const s=L[i];if(!s)return;r.style.backgroundImage=`url(ui/${s.className==='sel'?'gold':'blue'}.jpg)`;set(r,`<i>${s.querySelector('small')?.textContent||''}</i><b>${s.querySelector('span')?.textContent||''}</b>`)})},200);
+})();
+</script></body>
 </html>
